@@ -17,7 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from freehand import __version__, limits, session, workbench_state
-from freehand.runtime import auth
+from freehand.runtime import auth, filelock
 from freehand.terminals import Terminal
 
 
@@ -273,17 +273,7 @@ def validate_advanced(values: dict) -> None:
 
 
 def locked(path: Path) -> bool:
-    try:
-        import fcntl
-        with (path / ".state" / "session.lock").open("r") as stream:
-            try:
-                fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                fcntl.flock(stream, fcntl.LOCK_UN)
-            except BlockingIOError:
-                return True
-    except (ImportError, OSError):
-        pass
-    return False
+    return filelock.held(path / ".state" / "session.lock")
 
 
 class Workbench:
@@ -317,7 +307,7 @@ class Workbench:
 
     def idle_folder(self, cwd: Path, terminals: bool = False) -> None:
         if terminals:
-            require(not any(Path(t.cwd) == cwd.resolve() and t.process.poll() is None
+            require(not any(Path(t.cwd) == cwd.resolve() and t.poll() is None
                             for t in list(self.terminals.values())),
                     "Close terminals in this working folder before moving or removing it.", 409)
         for c in list(self.hub.controllers.values()):
@@ -617,7 +607,10 @@ class Workbench:
                 raise WorkbenchError("Unknown terminal operation.")
             return {"ok": True}
         if action == "open-folder":
-            run(cwd, ["/usr/bin/open", str(cwd)] if sys.platform == "darwin" else ["xdg-open", str(cwd)])
+            if os.name == "nt":
+                os.startfile(cwd)
+            else:
+                run(cwd, ["/usr/bin/open", str(cwd)] if sys.platform == "darwin" else ["xdg-open", str(cwd)])
             return {"ok": True}
         if action == "editor":
             editor = data.get("editor") or "code"
@@ -767,7 +760,7 @@ class Workbench:
         raise WorkbenchError("Not found.", 404)
 
     def terminals_running(self) -> bool:
-        return any(t.process.poll() is None for t in list(self.terminals.values()))
+        return any(t.poll() is None for t in list(self.terminals.values()))
 
     def close(self) -> None:
         for term in list(self.terminals.values()):

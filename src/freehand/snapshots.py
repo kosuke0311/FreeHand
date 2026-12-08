@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from freehand.runtime import filelock
+
 TIMEOUT_S = 30
 # Left out of snapshots: a file larger than this (data, media, archives: rarely what a turn edits, and copying them
 # into every session cost seconds before the first model call and hundreds of megabytes per session), and what
@@ -71,7 +73,7 @@ class Snapshots:
         self.lock = threading.RLock()                # a diff asked for from another thread while a turn checkpoints
         self._held = 0                               # how deep this process is inside the file lock
         home = Path.home().resolve()
-        if workdir.resolve() in (home, Path("/")):
+        if workdir.resolve() in (home, Path(workdir.resolve().anchor)):
             self.disabled = f"undo is off when working directly in {workdir}"
 
     @contextlib.contextmanager
@@ -88,11 +90,7 @@ class Snapshots:
                 return
             self.git_dir.mkdir(parents=True, exist_ok=True)
             with open(self.git_dir / "freehand.lock", "a+") as f:
-                try:
-                    import fcntl
-                    fcntl.flock(f, fcntl.LOCK_EX)
-                except (ImportError, OSError):   # pragma: no cover  (no flock: the thread lock still holds)
-                    pass
+                filelock.acquire(f)
                 self._held = 1
                 try:
                     yield

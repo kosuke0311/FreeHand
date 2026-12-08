@@ -52,9 +52,11 @@ Codex、Claude Code、Gemini CLI、OpenCode、Pi、DeepSeek Harness と比較し
 
 ## インストール
 
-対応プラットフォームは **macOS と Linux** です。CLI と Web インターフェイスは WSL2 上の
-Linux でも動作します。**Windows へのネイティブ対応は近日予定です**。デスクトップ版のビルド対象は macOS（Apple Silicon と
-Intel）と Linux（x64）です。ビルドの詳細は [desktop/README.md](desktop/README.md) を参照してください。
+このフォークのデスクトップ版は **Windows 10/11 x64** に対応しています。Git for Windows をインストールすると、
+WSL を使わずに起動できます。インストーラーの取得方法と PowerShell でのビルド手順は
+[Windows 版の手順](desktop/README.md#windows-x64)にあります。
+macOS（Apple Silicon と Intel）と Linux（x64）向けのデスクトップ版もビルドできます。
+ターミナル CLI は macOS、Linux、WSL2 上の Linux に対応しています。
 
 macOS または Linux の場合：
 

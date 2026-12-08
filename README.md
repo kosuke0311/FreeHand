@@ -52,9 +52,10 @@ them well: with weaker models, traditional harnesses still do better ([Results](
 
 ## Install
 
-Supported platforms: **macOS and Linux**. The CLI and web interface also run in Linux under WSL2.
-**Native Windows: coming soon.** Desktop builds target macOS (Apple Silicon and Intel) and Linux (x64);
-see [desktop/README.md](desktop/README.md) for build details.
+This fork adds a native **Windows 10/11 x64 desktop app** using Git for Windows.
+See the [Windows installer and build instructions](desktop/README.md#windows-x64).
+Desktop builds also target macOS (Apple Silicon and Intel) and Linux x64. The terminal CLI runs on macOS,
+Linux and Linux under WSL2.
 
 On macOS or Linux:
 

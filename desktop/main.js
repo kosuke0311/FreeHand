@@ -15,10 +15,11 @@ const ICON = path.join(__dirname, "build", "icon.png");
 // macOS draws an icon as it is given, so the Dock's has the margin every Mac icon has; the full one would look large
 const DOCK_ICON = path.join(__dirname, "build", "icon-mac.png");
 const DEVELOPMENT = !app.isPackaged || Boolean(require("./package.json").freehandDevelopment);
-const SMOKE = process.env.FREEHAND_DESKTOP_SMOKE === "1";   // load the page, report, quit: for checking a build
+const SMOKE = process.env.FREEHAND_DESKTOP_SMOKE === "1" || process.argv?.includes("--smoke");
 const recovery = require("./recovery");
 const { createNotices } = require("./notice");
-const INSTALL = "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh";
+const INSTALL = process.platform === "win32" ? "uv sync (in the FreeHand checkout)"
+  : "curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh";
 let win = null;
 let unseenTurns = 0;
 let serviceBin = null, restarting = null, serviceStale = false;
@@ -29,19 +30,21 @@ let allowedOrigin = null;                             // updated whenever keepSe
 // looked at too. FREEHAND_BIN names the command outright.
 function findFreehand() {
   if (process.env.FREEHAND_BIN) return process.env.FREEHAND_BIN;
+  const executable = process.platform === "win32" ? "freehand.exe" : "freehand";
   if (!app.isPackaged) {
     const local = path.join(__dirname, "..", ".venv", process.platform === "win32" ? "Scripts" : "bin",
-      process.platform === "win32" ? "freehand.exe" : "freehand");
+      executable);
     try { fs.accessSync(local, fs.constants.X_OK); return local; } catch { /* use the installed CLI */ }
   }
-  const bundled = path.join(process.resourcesPath || __dirname, "freehand", "freehand");
+  const bundled = path.join(process.resourcesPath || __dirname, "freehand", executable);
   try { fs.accessSync(bundled, fs.constants.X_OK); return bundled; } catch { /* development checkout */ }
   const chosen = readState().cli;
   if (chosen) { try { fs.accessSync(chosen, fs.constants.X_OK); return chosen; } catch { /* moved */ } }
   const dirs = [...(process.env.PATH || "").split(path.delimiter), path.join(os.homedir(), ".local", "bin"),
                 "/opt/homebrew/bin", "/usr/local/bin"];
   for (const dir of dirs) {
-    const candidate = path.join(dir, "freehand");
+    if (!path.isAbsolute(dir)) continue;
+    const candidate = path.join(dir, executable);
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
       return candidate;
@@ -91,13 +94,14 @@ const rememberFolder = (folder) => { if (folder === null || isFolder(folder)) re
 function startServer(bin) {
   return new Promise((resolve, reject) => {
     let out = "", err = "";
-    const run = spawn(bin, ["web", "--background"], { cwd: lastFolder(), stdio: ["ignore", "pipe", "pipe"] });
+    const run = spawn(bin, ["web", "--background"],
+      { cwd: lastFolder(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => { run.kill();
       reject(new Error("Local service startup timed out (45 seconds).")); }, 45000);
     run.on("error", (error) => { clearTimeout(timer); reject(error); });
     run.stdout.on("data", (chunk) => { out += chunk; });
     run.stderr.on("data", (chunk) => { err = (err + chunk).slice(-4000); });
-    run.on("exit", (code) => {
+    run.on("close", (code) => {
       clearTimeout(timer);
       try {
         const server = JSON.parse(out.split("\n")[0]);
@@ -403,6 +407,7 @@ async function launchWithRecovery() {
         return;
       } catch (failure) { error = failure.message; }
     } else error = "The bundled CLI is missing. Reinstall Freehand, or choose an existing CLI for development.";
+    if (SMOKE) { console.error(error); app.exit(1); return; }
     const answer = await dialog.showMessageBox({ type: "error", title: "Freehand recovery",
       message: "The local service could not start",
       detail: error + "\n\nConversations and credentials were not removed.",
@@ -450,6 +455,7 @@ ipcMain.handle("ack-ui-state", (event, changes) => {
 });
 let installedUpdates = null;
 async function checkUpdates() {
+  if (process.platform === "win32") return { message: "Install new Windows builds manually from the FreeHand fork." };
   if (DEVELOPMENT) return { message: "Updates are available in installed releases, not development builds." };
   if (!installedUpdates) {
     const metadata = require("./package.json");

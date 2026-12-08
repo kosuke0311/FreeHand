@@ -918,6 +918,13 @@ def cmd_acp(args: argparse.Namespace) -> int:
 def cmd_web(args: argparse.Namespace) -> int:
     """The interface in a browser window (or, with --json, for the desktop app that starts this)."""
     from freehand import daemon, server
+    if os.name == "nt":
+        from freehand.runtime.shellenv import bash_executable
+        try:
+            bash_executable()
+        except FileNotFoundError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     if args.daemon:
         return daemon.serve(Path.cwd())
     if args.background:
@@ -1166,9 +1173,9 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else list(argv)
-    if sys.platform == "win32" and not any(a in ("-h", "--help", "--version") for a in raw):
+    if sys.platform == "win32" and raw[:1] != ["web"] and not any(a in ("-h", "--help", "--version") for a in raw):
         print(
-            "Freehand does not run natively on Windows yet (it requires POSIX bash).\n"
+            "Use the native Freehand desktop app on Windows. For the terminal CLI, use WSL2.\n"
             "Run Freehand inside WSL2 instead:\n"
             "  1. PowerShell: wsl --install\n"
             "  2. Inside WSL2: "

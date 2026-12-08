@@ -30,10 +30,32 @@ These actions use the shared local server API, so they also work in `freehand we
 Desktop builds target **macOS (Apple Silicon and Intel)** and **Linux x64**. The release workflow builds on native
 macOS runners and Ubuntu 24.04; Linux packaging produces AppImage, deb and x86_64 RPM files.
 RPM packages are intended for Fedora users; the build matrix does not test every Linux distribution.
-Linux ARM64 desktop builds are not covered by the release matrix. **Native Windows: coming soon.**
+Linux ARM64 desktop builds are not covered by the release matrix. This fork also builds a native Windows x64 installer.
 The CLI and web interface support macOS and Linux, including Linux under WSL2; WSL2 desktop GUI builds are not a
 release target. The published 0.1.1 macOS previews are ad-hoc signed, not Developer ID signed/notarized;
 install them manually. See the update and release requirements below.
+
+## Windows x64
+
+Use Windows 10 (1809 or later) or Windows 11 with Git for Windows installed and `git.exe` on PATH.
+Electron and the bundled Python service run directly on Windows. Commands and the integrated terminal use Git Bash.
+
+Download the **Freehand-Windows-x64** artifact from a successful
+[Windows desktop build](https://github.com/kosuke0311/FreeHand/actions/workflows/windows-desktop.yml).
+Extract the ZIP, run the setup executable, and start **Freehand** from the Start menu.
+Install subsequent builds manually. These preview installers are unsigned.
+
+To build from a checkout with uv and Node 22.12 or later, run in PowerShell:
+
+```powershell
+uv sync --locked --python 3.12
+cd desktop
+npm.cmd ci
+npm.cmd run dist
+```
+
+The installer is written to `desktop/dist/Freehand-<version>-windows-x64-setup.exe`.
+Use `npm.cmd start` to run from source or `npm.cmd run smoke` to test startup with a hidden window.
 
 ## Install the RPM on Fedora
 

@@ -1,0 +1,49 @@
+name: Windows desktop
+on:
+  push:
+    branches: [main, codex/windows-desktop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: uv sync --locked --extra dev --python 3.12
+      - run: >-
+          uv run --no-sync pytest -q tests/test_windows_desktop.py
+          tests/test_daemon.py::test_an_idle_background_server_ends_and_says_so
+          tests/test_runtime.py::test_loop_runs_bash_then_finishes_and_carries_reasoning
+          tests/test_server.py::test_a_session_is_created_run_and_read_back_through_the_api
+          tests/test_workbench.py::test_active_terminal_keeps_its_session_and_workspace
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run bundle:cli
+        working-directory: desktop
+      - run: npx electron-builder --win nsis --x64 --publish never
+        working-directory: desktop
+      - name: Open the bundled desktop and load the workbench
+        run: |
+          $env:FREEHAND_HOME = Join-Path $env:RUNNER_TEMP "freehand-smoke"
+          $env:FREEHAND_WEB_IDLE_S = "30"
+          $app = Start-Process desktop/dist/win-unpacked/Freehand.exe -ArgumentList "--smoke" -WindowStyle Hidden -PassThru
+          if (-not $app.WaitForExit(90000)) { $app.Kill(); throw "Desktop smoke test timed out" }
+          exit $app.ExitCode
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Freehand-Windows-x64
+          path: desktop/dist/*-windows-x64-setup.exe
+          if-no-files-found: error

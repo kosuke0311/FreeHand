@@ -57,7 +57,8 @@ modifications](CHANGELOG.md)
 ## Installation
 
 Plateformes prises en charge : **macOS et Linux**. La CLI et l'interface web fonctionnent aussi sous Linux dans WSL2.
-**Windows natif : bientôt disponible.** Les versions de bureau ciblent macOS (Apple Silicon et Intel) et Linux (x64) ;
+Ce fork prend aussi en charge Windows 10/11 x64 avec Git for Windows. Pour les versions de bureau
+macOS (Apple Silicon et Intel), Linux x64 et Windows,
 consultez [desktop/README.md](desktop/README.md) pour les détails de compilation.
 
 Sur macOS ou Linux :

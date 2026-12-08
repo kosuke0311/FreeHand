@@ -632,7 +632,7 @@ class Hub:
         if c.locked_elsewhere():
             raise ApiError(409, "This session is working in another process. Stop it before deleting it.")
         owned = [t for t in list(self.workbench.terminals.values()) if t.owner == sid]
-        if any(t.process.poll() is None for t in owned):
+        if any(t.poll() is None for t in owned):
             raise ApiError(409, "Close this conversation's integrated terminals before deleting it.")
         for terminal in owned:
             self.workbench.terminals.pop(terminal.id, None)

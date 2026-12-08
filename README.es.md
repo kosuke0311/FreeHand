@@ -57,8 +57,8 @@ modelo sabe tomarlas bien: con modelos menos potentes, los arneses tradicionales
 ## Instalación
 
 Plataformas compatibles: **macOS y Linux**. La CLI y la interfaz web también funcionan en Linux dentro de WSL2.
-**Windows nativo: próximamente.** La aplicación de escritorio se compila para macOS (Apple Silicon e Intel) y Linux
-(x64); consulta [desktop/README.md](desktop/README.md) para ver los detalles de compilación.
+Este fork también permite ejecutar la aplicación de escritorio en Windows 10/11 x64 con Git for Windows.
+Consulta [desktop/README.md](desktop/README.md) para compilarla en Windows, macOS (Apple Silicon e Intel) o Linux x64.
 
 En macOS o Linux:
 
