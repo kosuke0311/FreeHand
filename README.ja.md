@@ -55,6 +55,8 @@ Codex、Claude Code、Gemini CLI、OpenCode、Pi、DeepSeek Harness と比較し
 このフォークのデスクトップ版は **Windows 10/11 x64** に対応しています。Git for Windows をインストールすると、
 WSL を使わずに起動できます。インストーラーの取得方法と PowerShell でのビルド手順は
 [Windows 版の手順](desktop/README.md#windows-x64)にあります。
+Smart App Control が有効な PC 向けには、信頼されたコード署名証明書または Azure Artifact Signing を使い、
+インストーラーとポータブル版を[ローカルで署名付きビルド](desktop/README.md#sign-a-windows-build-locally)できます。
 macOS（Apple Silicon と Intel）と Linux（x64）向けのデスクトップ版もビルドできます。
 ターミナル CLI は macOS、Linux、WSL2 上の Linux に対応しています。
 
