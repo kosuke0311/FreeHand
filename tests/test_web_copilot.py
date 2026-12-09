@@ -20,6 +20,9 @@ def test_copilot_device_login_adds_connection_in_browser(client, chrome_page, mo
         if operation == "login":
             notify({"login": {"url": "https://github.com/login/device", "code": "TEST-CODE"}})
             assert finish.wait(15)
+            selected = notify({"accounts": [{"accountId": "one", "login": "personal", "host": "github.com"},
+                                            {"accountId": "two", "login": "octocat", "host": "github.com"}]})
+            assert selected == "two"
             copilot.remember(status)
             return status
         return {"status": status, "models": [{"slug": "test-model", "name": "Test"}]}
@@ -38,6 +41,13 @@ def test_copilot_device_login_adds_connection_in_browser(client, chrome_page, mo
         assert href == "https://github.com/login/device"
     finally:
         finish.set()
+    choice = "[...document.querySelectorAll('[role=status] button')].find(b => b.textContent.includes('octocat'))"
+    page.wait_for(f"Boolean({choice})")
+    pending = client.request("/api/settings")[1]["signin"]["selection"]
+    for request_id, account_id in [("old-selection", "two"), (pending["id"], "other")]:
+        assert client.request("/api/login", {"service": "copilot", "selection": request_id,
+                                            "accountId": account_id})[0] == 409
+    page.eval(f"{choice}.click()")
     page.wait_for("[...document.querySelectorAll('.model-conn')].some(e => e.textContent.includes('GitHub Copilot'))")
     assert client.hub.settings(None)["provider"] == "copilot"
     page.eval("[...document.querySelectorAll('button')].find(b => b.textContent === 'Add connection').click()")

@@ -69,6 +69,19 @@ def test_selecting_and_typing_fill_limits_and_unknown_models_clear_only_automati
     assert not chrome_page.exceptions
 
 
+def test_copilot_model_editor_keeps_context_without_saving_an_output_cap(client, chrome_page, catalog):
+    session.write_settings({"provider": "copilot", "model": "catalog-one",
+                            "model_options": {"catalog-one": catalog["catalog-one"]}})
+    start(chrome_page, client, wb.create(client, no_project=True))
+    settings.open_models(chrome_page)
+    assert chrome_page.eval("!document.querySelector('[aria-label=\"Output token limit\"]').getClientRects().length")
+    settings.save(chrome_page)
+    settings.loaded(chrome_page)
+    saved = session.read_settings()
+    assert not saved.get("max_output_tokens")
+    assert saved["model_options"] == {"catalog-one": {"context_window": 96000}}
+
+
 def test_automatic_limits_save_per_model_and_existing_sessions_stay_unchanged(client, chrome_page, catalog):
     sid = wb.create(client)
     controller = client.hub.controller(sid)

@@ -10,10 +10,13 @@ import contextlib
 import json
 import os
 import sys
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 from freehand.runtime import auth
 from freehand.runtime.copilot import CopilotError, INSTALL
+
+# The SDK's empty mode disables Windows Credential Manager. Keep session capabilities explicit in options().
+SDK_MODE = "coding-agent" if sys.platform == "win32" else "empty"
 
 
 def history(items: list[dict]) -> list[dict]:
@@ -156,13 +159,19 @@ class Turn:
 
 def options() -> dict:
     # Disable all ambient instruction/tool discovery: the existing Freehand prompt and tool schemas are authoritative.
-    return {"enable_config_discovery": False, "instructions": {"skip_custom_instructions": True},
+    return {"enable_config_discovery": False, "instructions": {"skip_custom_instructions": True,
+                                                               "on_demand_discovery": False},
             "hooks": {"enable_repository_hooks": False, "enable_host_hooks": False},
             "state": {"infinite_sessions": {"enabled": False}, "memory": {"enabled": False},
-                      "enable_cross_session_store": False, "skip_embedding_retrieval": True},
-            "skills": {"enabled": False}, "execution": {"max_tool_turns": 1,
+                      "enable_cross_session_store": False, "skip_embedding_retrieval": True,
+                      "embedding_cache_storage": "in-memory"},
+            "mcp": {"oauth_token_storage": "in-memory"}, "experiments": {"enable_experimental_mode": False},
+            "extension_sources": {"user": False, "project": False, "plugins": False, "session": False},
+            "agents": {"local_discovery_only": True}, "git": {"coauthor_enabled": False,
+                                                             "enable_host_git_operations": False},
+            "skills": {"enabled": False, "included_builtin_skills": []}, "execution": {"max_tool_turns": 1,
             "autopilot": {"continuation_enabled": False, "max_continues": 0}},
-            "github": {"fetch_managed_settings": True}, "events": {"streaming": True}}
+            "github": {"fetch_managed_settings": True, "telemetry_enabled": False}, "events": {"streaming": True}}
 
 
 async def call(client: Any, sdk: Any, request: dict, emit: Callable[[dict], Any]) -> dict:
@@ -173,6 +182,7 @@ async def call(client: Any, sdk: Any, request: dict, emit: Callable[[dict], Any]
                   tools={"definitions": [Tool(name=t["name"], description=t["description"],
                          parameters=t["parameters"], handler=None, defer="never", overrides_built_in_tool=True)
                          for t in request["tools"]],
+                         "manage_schedule_enabled": False,
                          "available_tools": [f"custom:{t['name']}" for t in request["tools"]]})
     if request.get("effort"):
         model = next((m for m in await client.list_models() if m.id == request["model"]), None)
@@ -203,10 +213,11 @@ async def status(client: Any) -> dict:
     return {"authenticated": info.is_authenticated, "login": info.login or ""}
 
 
-async def login(client: Any, sdk: Any, emit: Callable[[dict], Any]) -> dict:
+async def login(client: Any, sdk: Any, emit: Callable[[dict], Any],
+                choose: Callable[[list[dict]], Awaitable[str]] | None = None) -> dict:
     params = options()
     params["execution"]["max_tool_turns"] = 0
-    params["github"] = {"fetch_managed_settings": False}
+    params["github"]["fetch_managed_settings"] = False
     params["tools"] = {"available_tools": []}
     session = await client.create_session(**params)
     flow = None
@@ -218,8 +229,26 @@ async def login(client: Any, sdk: Any, emit: Callable[[dict], Any]) -> dict:
         while True:
             data = step.to_dict()
             kind = data.get("kind")
-            if kind == "completed" and (data.get("result") or {}).get("status") == "completed":
-                return await status(client)
+            result = data.get("result") or {}
+            disposition = result.get("status")
+            if kind == "completed" or disposition in ("needs-account-selection", "needs-plaintext-consent"):
+                if disposition == "completed":
+                    return await status(client)
+                if disposition == "needs-plaintext-consent":
+                    store = "Windows Credential Manager" if sys.platform == "win32" else "the system keychain"
+                    raise CopilotError(f"Copilot could not use {store}. Freehand refused plaintext token storage. "
+                                       "Check access to your credential store and retry sign-in.")
+                if disposition != "needs-account-selection":
+                    raise CopilotError("GitHub Copilot sign-in was declined or did not complete.")
+                accounts = [{k: a[k] for k in ("accountId", "login", "host")} for a in result.get("accounts") or []
+                            if all(isinstance(a.get(k), str) and a[k] for k in ("accountId", "login", "host"))]
+                if not accounts or choose is None:
+                    raise CopilotError("Open GitHub Copilot sign-in in Freehand to select an account.")
+                selected = await choose(accounts)
+                if selected not in [a["accountId"] for a in accounts]:
+                    raise CopilotError("No offered GitHub Copilot account was selected.")
+                step = await api.advance(sdk.AuthLoginAdvanceRequest(flow_id=flow.flow_id, input=selected))
+                continue
             if kind == "device-code":
                 if str(data.get("verificationUri") or "").rstrip("/") != "https://github.com/login/device":
                     raise CopilotError("Copilot returned an unexpected GitHub verification address.")
@@ -227,9 +256,7 @@ async def login(client: Any, sdk: Any, emit: Callable[[dict], Any]) -> dict:
             elif kind != "awaiting":
                 if kind == "error":
                     raise CopilotError("GitHub authorization failed or expired. Run `freehand login copilot` again.")
-                raise CopilotError("Copilot login requires an account or secure-storage decision. "
-                                   "Check your system keychain, or use a supported environment token; "
-                                   "see docs/copilot.md.")
+                raise CopilotError("The GitHub Copilot SDK requested an unsupported sign-in step.")
             step = await api.advance(sdk.AuthLoginAdvanceRequest(flow_id=flow.flow_id))
     finally:
         if flow:
@@ -246,15 +273,21 @@ async def serve(emit: Callable[[dict], Any]) -> None:
     except (ImportError, SyntaxError):
         emit({"error": INSTALL})
         return
-    client = CopilotClient(mode="empty", runtime=RuntimeConnection.for_inprocess(
+    client = CopilotClient(mode=SDK_MODE, runtime=RuntimeConnection.for_inprocess(
         base_directory=str(auth.home() / "copilot-sdk")))
+
+    async def choose(accounts: list[dict]) -> str:
+        emit({"accounts": accounts})
+        line = await asyncio.to_thread(sys.stdin.readline)
+        return json.loads(line)["accountId"]
+
     try:
         while line := await asyncio.to_thread(sys.stdin.readline):
             try:
                 request = json.loads(line)
                 operation = request["operation"]
                 if operation == "login":
-                    result = await login(client, sdk, emit)
+                    result = await login(client, sdk, emit, choose)
                 elif operation == "logout":
                     await client.start()
                     await client.rpc.account.logout_current()

@@ -45,6 +45,10 @@ Download the **Freehand-Windows-x64** artifact from a successful
 Extract the ZIP, run the setup executable, and start **Freehand** from the Start menu.
 Install subsequent builds manually. These preview installers are unsigned.
 
+To connect GitHub Copilot, open **Models → Add connection → GitHub Copilot → Sign in with GitHub**.
+The Windows installer includes the Python SDK. On first use the SDK downloads its pinned native runtime.
+Enter the device code shown by Freehand on the GitHub verification page.
+
 To build from a checkout with uv and Node 22.12 or later, run in PowerShell:
 
 ```powershell

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from freehand import session
+from freehand.runtime import providers
 from freehand.runtime.agent import Agent
 from freehand.runtime.compaction import SummaryRequest
 
@@ -104,8 +105,10 @@ class Suggestions:
                 root = Path(td) / "request"
                 root.mkdir()
                 cfg.update(workdir=td, status_line=False, progress_updates=False, reasoning_effort="low",
-                           max_output_tokens=512, request_extra={}, parallel_tool_calls=True,
+                           request_extra={}, parallel_tool_calls=True,
                            stream_idle_timeout_ms=TIMEOUT_S * 1000)
+                if cfg.get("provider") != providers.COPILOT:
+                    cfg["max_output_tokens"] = 512
                 (root / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
                 (root / "prompt.md").write_text(PROMPT, encoding="utf-8")
                 agent = Agent(root)

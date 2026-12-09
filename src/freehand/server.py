@@ -240,6 +240,7 @@ class Hub:
         self.controllers: dict[str, Controller] = {}
         self.lock = threading.Lock()
         self._signin_lock = threading.Lock()
+        self._copilot_selection: queue.Queue | None = None
         self.signin: dict[str, Any] = {}             # the ChatGPT sign-in under way, if any: its address, how it ended
         self.build = ""                              # set by a background server (daemon.py), for its client
         self.active = time.time()                    # the last request: a background server ends once idle
@@ -502,7 +503,7 @@ class Hub:
         s = session.load_settings()
         user = session.user_file()
         return {"credentials": self.credentials(),
-                "signin": {k: self.signin.get(k) for k in ("url", "error", "done", "code", "service")},
+                "signin": {k: self.signin.get(k) for k in ("url", "error", "done", "code", "service", "selection")},
                 "provider": s.get("provider") or providers.RESPONSES,
                 "model": session.new_config(cwd or self.cwd, interactive=True).get("model"),
                 "current": self.current_service(s),
@@ -570,21 +571,52 @@ class Hub:
         else:
             raise ApiError(400, "There is no such credential.")
 
+    def select_copilot_account(self, selection_id: Any, account_id: Any) -> None:
+        with self._signin_lock:
+            pending = self.signin.get("selection")
+            if (not pending or pending["id"] != selection_id or self._copilot_selection is None
+                    or account_id not in [a["accountId"] for a in pending["accounts"]]):
+                raise ApiError(409, "This Copilot account selection is no longer available.")
+            self._copilot_selection.put_nowait(account_id)
+            self.signin.pop("selection")
+            self._copilot_selection = None
+
     def sign_in_copilot(self) -> dict[str, Any]:
         from freehand.runtime import copilot
         if not copilot.available():
             raise ApiError(400, copilot.INSTALL)
-        state: dict[str, Any] = {"url": None, "code": None, "error": None, "done": False, "service": "copilot"}
+        # The first SDK start downloads the native runtime before GitHub can issue a device code.
+        timeout = 30 * 60
+        state: dict[str, Any] = {"url": None, "code": None, "error": None, "done": False, "service": "copilot",
+                                 "timeout": timeout}
         ready = threading.Event()
+        deadline = time.monotonic() + timeout
 
-        def notify(message: dict) -> None:
+        def notify(message: dict) -> str | None:
             if message.get("login"):
                 state.update(message["login"])
                 ready.set()
+            if message.get("accounts"):
+                answers: queue.Queue = queue.Queue(maxsize=1)
+                with self._signin_lock:
+                    if self.signin is not state:
+                        raise copilot.CopilotError("This Copilot sign-in was replaced.")
+                    self._copilot_selection = answers
+                    state.update(selection={"id": secrets.token_urlsafe(16), "accounts": message["accounts"]},
+                                 url=None, code=None)
+                ready.set()
+                try:
+                    answer = answers.get(timeout=max(0, deadline - time.monotonic()))
+                    if answer is None:
+                        raise copilot.CopilotError("This Copilot sign-in was replaced.")
+                    return answer
+                except queue.Empty:
+                    raise copilot.CopilotError("Copilot account selection timed out. Start sign-in again.") from None
+            return None
 
         def run() -> None:
             try:
-                result = copilot.invoke("login", notify=notify, timeout=600)
+                result = copilot.invoke("login", notify=notify, timeout=timeout)
                 if not result.get("authenticated"):
                     raise copilot.CopilotError("GitHub Copilot sign-in was not completed.")
                 state["done"] = True
@@ -593,6 +625,10 @@ class Hub:
             except Exception:
                 state["error"] = "Could not sign in with GitHub Copilot. Check the SDK installation and network."
             finally:
+                with self._signin_lock:
+                    state.pop("selection", None)
+                    if self.signin is state:
+                        self._copilot_selection = None
                 ready.set()
         with self._signin_lock:
             if self.signin.get("service") == "copilot" and not (self.signin.get("done") or self.signin.get("error")):
@@ -620,7 +656,11 @@ class Hub:
                 state["error"] = str(exc) or exc.__class__.__name__
             ready.set()
 
-        self.signin = state
+        with self._signin_lock:
+            if self._copilot_selection is not None:
+                self._copilot_selection.put_nowait(None)
+                self._copilot_selection = None
+            self.signin = state
         threading.Thread(target=run, name="freehand-signin", daemon=True).start()
         ready.wait(20)
         return {k: state.get(k) for k in ("url", "error", "done", "code", "service")}
@@ -1109,6 +1149,9 @@ class Handler(BaseHTTPRequestHandler):
             if data.get("service") == "chatgpt":
                 return {"signin": hub.sign_in()}
             if data.get("service") == "copilot":
+                if "selection" in data:
+                    hub.select_copilot_account(data["selection"], data.get("accountId"))
+                    return {}
                 return {"signin": hub.sign_in_copilot()}
             hub.save_key(str(data.get("service")), str(data.get("key") or ""),
                          make_default=bool(data.get("default")))

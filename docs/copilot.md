@@ -40,6 +40,11 @@ In the terminal, `/login` also offers GitHub Copilot. In the browser or desktop 
 connection → GitHub Copilot**. The device code stays visible until sign-in finishes. The backend running that
 interface must have the optional SDK installed; installing it into a different Python environment is not enough.
 
+The Windows desktop installer includes the SDK. After authorizing in your browser, return to Freehand.
+If Copilot offers multiple accounts, select the login and host you want to use. Windows sign-in uses
+Credential Manager. If the SDK asks to save the token in plaintext, Freehand stops the sign-in and reports the
+storage error. Restore access to Credential Manager before retrying.
+
 For a separate adapter environment, `FREEHAND_COPILOT_PYTHON` can name its Python executable. That environment must
 contain both this version of Freehand and the pinned Copilot SDK.
 
