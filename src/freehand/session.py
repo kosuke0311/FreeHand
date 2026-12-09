@@ -273,6 +273,9 @@ def model_changes(config: dict[str, Any], model: str) -> dict[str, Any]:
         changed = {k: defaults.get(k) for k in ("context_window", "max_output_tokens", "request_extra", "service_tier")}
         changed["reasoning_effort"] = defaults.get("reasoning_effort", DEFAULT_CONFIG["reasoning_effort"])
         changed.update({k: v for k, v in (options.get(model) or {}).items() if v is not None})
+        if config.get("provider") == providers.COPILOT:
+            # Older model pickers saved catalog output limits as overrides. The SDK controls its own reply size.
+            changed["max_output_tokens"] = defaults.get("max_output_tokens")
         if not changed.get("context_window"):
             changed["context_window"] = context_window(model)
     effort = changed.get("reasoning_effort", config.get("reasoning_effort"))
@@ -925,7 +928,7 @@ GIT = ("git", "-c", "core.fsmonitor=false")
 def git_root(cwd: Path) -> Path | None:
     try:
         out = subprocess.run([*GIT, "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True, text=True,
-                             timeout=5)
+                             timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         return None
     return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None

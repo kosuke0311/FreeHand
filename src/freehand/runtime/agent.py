@@ -901,6 +901,14 @@ class Agent:
             return
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(data)
+        if cfg.get("provider") == _providers.COPILOT and cfg.get("max_output_tokens"):
+            # A conversation saved by the old picker also has the catalog limit copied into its active settings.
+            options = cfg.get("model_options") or {}
+            model = options.get(cfg.get("model")) if isinstance(options, dict) else None
+            defaults = cfg.get("model_defaults")
+            if (isinstance(model, dict) and model.get("max_output_tokens") == cfg["max_output_tokens"]
+                    and isinstance(defaults, dict) and not defaults.get("max_output_tokens")):
+                cfg["max_output_tokens"] = None
         self.cfg = cfg
 
     def load_prompt(self) -> None:
@@ -1427,8 +1435,10 @@ class Agent:
                             "instructions", "max_tokens", "max_completion_tokens", "max_output_tokens",
                             "response_format", "text"):
                     extra.pop(key, None)
-                request.cfg = {**original_cfg, "max_output_tokens": cap, "mid_turn_steering": "off",
+                request.cfg = {**original_cfg, "mid_turn_steering": "off",
                                "parallel_tool_calls": True, "request_extra": extra}
+                if self.provider.name != _providers.COPILOT:
+                    request.cfg["max_output_tokens"] = cap
                 resp = self.call_model()
                 self.account(resp)
                 self.meta["last_context_tokens"], self.context_est = last_context, context_est

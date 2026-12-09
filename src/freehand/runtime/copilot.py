@@ -86,10 +86,15 @@ class Bridge:
         for key in list(env):
             if key.startswith("COPILOT_PROVIDER") or key in ("GITHUB_COPILOT_API_TOKEN", "COPILOT_API_URL"):
                 env.pop(key)
-        python = env.get("FREEHAND_COPILOT_PYTHON") or sys.executable
+        python = env.get("FREEHAND_COPILOT_PYTHON")
+        if getattr(sys, "frozen", False) and not python:
+            command = [sys.executable, "__copilot__"]
+        else:
+            command = [python or sys.executable, "-u", "-m", "freehand.copilot_bridge"]
         try:
-            proc = subprocess.Popen([python, "-u", "-m", "freehand.copilot_bridge"],
+            proc = subprocess.Popen(command,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                                     text=True, encoding="utf-8", env=env, start_new_session=os.name != "nt")
         except OSError:
             raise CopilotError("Could not start the Copilot SDK adapter. " + INSTALL) from None
@@ -154,7 +159,13 @@ class Bridge:
                         return message["result"]
                     if operation == "call":
                         deadline = time.monotonic() + timeout
-                    if notify:
+                    if operation == "login" and "accounts" in message:
+                        selected = notify(message) if notify else None
+                        if not isinstance(selected, str):
+                            raise CopilotError("Open GitHub Copilot sign-in in Freehand to select an account.")
+                        proc.stdin.write(json.dumps({"accountId": selected}) + "\n")
+                        proc.stdin.flush()
+                    elif notify:
                         notify(message)
             except BaseException:
                 self.close()

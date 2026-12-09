@@ -1854,11 +1854,16 @@
       const signIn = async (then, service = "chatgpt") => {
         let { signin } = await api("/api/login", { service });
         let opened = false;
-        const notice = el("div", "card", tr("Starting sign-in…", "正在启动登录…"));
+        let shownSelection;
+        const deadline = Date.now() + (signin?.timeout || 600) * 1000;
+        const notice = el("div", "card", service === "copilot"
+          ? tr("Starting GitHub sign-in. On first use, the Copilot runtime downloads before the code appears.",
+            "正在启动 GitHub 登录。首次使用时，需要先下载 Copilot 运行时才能显示设备码。")
+          : tr("Starting sign-in…", "正在启动登录…"));
         notice.setAttribute("role", "status");
         body.prepend(notice);
         try {
-          for (let i = 0; i < 400 && active(body); i++) {
+          while (Date.now() < deadline && active(body)) {
             if (signin?.error) throw new Error(signin.error);
             if (signin?.url && !opened) {
               opened = true;
@@ -1870,8 +1875,19 @@
                 : tr("Finish signing in in your browser.", "请在浏览器中完成登录。")), link);
             }
             if (signin?.done) { await then(); return; }
+            const selection = signin?.selection;
+            if (selection && selection.id !== shownSelection) {
+              shownSelection = selection.id;
+              notice.replaceChildren(text(tr("Select your Copilot account.", "选择你的 Copilot 帐户。")),
+                ...selection.accounts.map((account) => button(`${account.login} (${account.host})`, async () => {
+                  await api("/api/login", { service, selection: selection.id, accountId: account.accountId });
+                  notice.replaceChildren(text(tr("Finishing sign-in…", "正在完成登录…")));
+                })));
+            }
             await new Promise((r) => setTimeout(r, 1500));
             const next = await api(withCwd("/api/settings")).catch(() => null);
+            if (next?.signin && (next.signin.service || "chatgpt") !== service)
+              throw new Error(tr("Another sign-in was started.", "已开始其他登录。"));
             if (next?.signin) signin = next.signin;
           }
           if (active(body)) throw new Error(tr("Sign-in timed out. Try again.", "登录超时，请重试。"));
@@ -2175,6 +2191,12 @@
           "每次回复的 Token 上限；ChatGPT 登录模式不使用此项。"), "", "tokens"),
       ];
       const limitNote = text("", "model-limit-note");
+      const sdkLimit = (key) => key === "max_output_tokens" && provider.value === "copilot";
+      const outputLimitRows = [budgets[1]];
+      const showOutputLimits = () => {
+        for (const row of outputLimitRows) row.hidden = sdkLimit("max_output_tokens");
+      };
+      showOutputLimits();
       limitNote.setAttribute("role", "status");
       const automaticLimits = new Map(), manualLimits = new Set(), scopedLimits = new Set();
       const removedModelLimits = new Set();
@@ -2204,6 +2226,7 @@
         const saved = modelRows.find((row) => row.box.isConnected && row.id.value.trim() === id)?.inputs || {};
         let found = false, filled = false;
         for (const name of ["context_window", "max_output_tokens"]) {
+          if (sdkLimit(name)) continue;
           // An empty explicit model override inherits the connection; do not silently pin a catalog value.
           const suggested = saved[name] ? saved[name].value : (!removedModelLimits.has(id) && info?.[name]);
           found ||= Boolean(suggested);
@@ -2240,6 +2263,7 @@
         limitsTimer = setTimeout(refreshLimits, 150);
       });
       fields.model.addEventListener("change", () => { void refreshLimits(); });
+      provider.addEventListener("change", () => { showOutputLimits(); void refreshLimits(); });
       const requestFields = [
         jsonField("gateway", tr("Gateway (JSON)", "网关（JSON）"), tr(
           "Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -2264,6 +2288,10 @@
           ["max_output_tokens", tr("Output token limit", "输出 Token 上限")]]) {
           const f = field(title, values[key] ?? "", key === "reasoning_effort" ? "text" : "number");
           f.input.setAttribute("aria-label", `Override ${key}`);
+          if (key === "max_output_tokens") {
+            outputLimitRows.push(f.wrap);
+            f.wrap.hidden = sdkLimit(key);
+          }
           inputs[key] = f.input;
           f.input.addEventListener("input", () => {
             if (idField.input.value.trim() !== fields.model.value.trim() || !scopedLimits.has(key)) return;
@@ -2367,7 +2395,7 @@
           overrides[id] = {};
           for (const [key, input] of Object.entries(entry.inputs)) {
             const value = input.value.trim();
-            if (!value || (key === "service_tier" && provider.value !== "openai-responses")) continue;
+            if (!value || sdkLimit(key) || (key === "service_tier" && provider.value !== "openai-responses")) continue;
             if (key === "request_extra") {
               try { overrides[id][key] = JSON.parse(value); }
               catch { throw new Error(tr("Extra parameters must be valid JSON.", "额外参数必须是有效 JSON。")); }
@@ -2375,6 +2403,10 @@
           }
         }
         for (const [name, node] of Object.entries(fields)) {
+          if (sdkLimit(name)) {
+            next[name] = null;
+            continue;
+          }
           const typed = name === "service_tier" && provider.value !== "openai-responses" ? "" : node.value.trim();
           const automatic = automaticLimits.has(name) && typed === automaticLimits.get(name);
           if (automatic || scopedLimits.has(name) && selectedModel) {

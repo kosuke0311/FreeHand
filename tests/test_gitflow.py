@@ -40,9 +40,8 @@ def many_branches(cwd: Path, count: int = 205) -> list[str]:
     repo(cwd)
     head = git(cwd, "rev-parse", "HEAD").strip()
     branches = [f"feature/{i:03d}" for i in range(count)]
-    subprocess.run(["git", "update-ref", "--stdin"], cwd=cwd,
-                   input="".join(f"create refs/heads/{branch} {head}\n" for branch in branches),
-                   text=True, capture_output=True, check=True)
+    commands = "".join(f"create refs/heads/{branch} {head}\n" for branch in branches)
+    subprocess.run(["git", "update-ref", "--stdin"], cwd=cwd, input=commands.encode(), capture_output=True, check=True)
     git(cwd, "switch", branches[0])
     return [*branches, "main"]
 

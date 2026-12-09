@@ -286,6 +286,25 @@ def fake_process(monkeypatch, script):
     return seen
 
 
+@pytest.mark.parametrize("override", [None, "adapter-python"])
+def test_frozen_adapter_launches_the_bundled_entry_or_explicit_python(monkeypatch, override):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    if override:
+        monkeypatch.setenv("FREEHAND_COPILOT_PYTHON", override)
+    commands = []
+
+    def capture(args, **kwargs):
+        commands.append(args)
+        assert kwargs.get("creationflags", 0) == getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        raise OSError("test launch")
+
+    monkeypatch.setattr(subprocess, "Popen", capture)
+    with pytest.raises(copilot.CopilotError, match="Could not start"):
+        copilot.Bridge().start()
+    expected = [override, "-u", "-m", "freehand.copilot_bridge"] if override else [sys.executable, "__copilot__"]
+    assert commands == [expected]
+
+
 def test_adapter_protocol_reuses_process_and_scrubs_byok_environment(monkeypatch):
     monkeypatch.setenv("COPILOT_PROVIDER_API_KEY", "not-for-copilot")
     seen = fake_process(monkeypatch, 'import sys,json\nfor line in sys.stdin:\n'
@@ -311,6 +330,18 @@ def test_adapter_timeout_cancels_child_and_does_not_log_stderr(monkeypatch):
     assert bridge.process is None
 
 
+def test_adapter_returns_only_the_chosen_account_to_the_login_child(monkeypatch):
+    fake_process(monkeypatch, 'import json,sys\nassert json.loads(input())["operation"] == "login"\n'
+                 'print(json.dumps({"accounts": [{"accountId": "choice"}]}), flush=True)\n'
+                 'reply=json.loads(input())\nprint(json.dumps({"result":reply}), flush=True)')
+    bridge = copilot.Bridge()
+    try:
+        result = bridge.request("login", notify=lambda m: m["accounts"][0]["accountId"], timeout=5)
+        assert result == {"accountId": "choice"}
+    finally:
+        bridge.close()
+
+
 def test_adapter_cancellation_kills_child(monkeypatch):
     fake_process(monkeypatch, 'import time\ntime.sleep(30)')
     bridge = copilot.Bridge()
@@ -331,6 +362,7 @@ def test_web_device_login_exposes_only_verification_fields(monkeypatch, tmp_path
     from repl_driver import wait_until
     def invoke(operation, *, notify=None, timeout=300):
         if operation == "login":
+            assert timeout > 10 * 60  # The first Windows runtime download can outlast the device-code flow itself.
             notify({"login": {"url": "https://github.com/login/device", "code": "TEST-CODE"}})
         status = {"authenticated": operation != "logout", "login": "octocat"}
         copilot.remember(status)
@@ -387,7 +419,7 @@ def test_refusal_does_not_execute_tool_calls():
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("ending", ["completed", "needs-plaintext-consent", "error"])
+@pytest.mark.parametrize("ending", ["completed", "needs-account-selection", "needs-plaintext-consent", "error"])
 def test_sdk_device_login_never_approves_extra_storage_or_account_decisions(ending):
     async def run():
         calls, emitted = [], []
@@ -399,6 +431,12 @@ def test_sdk_device_login_never_approves_extra_storage_or_account_decisions(endi
                       "https://github.com/login/device", "userCode": "TEST-CODE"}))
         async def advance(request):
             calls.append(("advance", request.flow_id))
+            if ending == "needs-account-selection":
+                if getattr(request, "input", None) is None:
+                    return step({"kind": "completed", "result": {"status": ending, "accounts": [
+                        {"accountId": "opaque-id", "login": "octocat", "host": "github.com", "kind": "github"}]}})
+                assert request.input == "opaque-id"
+                return step({"kind": "completed", "result": {"status": "completed"}})
             return step({"kind": "error" if ending == "error" else "completed", "result": {"status": ending}})
         async def cancel(request):
             calls.append(("cancel", request.flow_id))
@@ -414,16 +452,50 @@ def test_sdk_device_login_never_approves_extra_storage_or_account_decisions(endi
         sdk = NS(AuthLoginBeginRequest=Wire, AuthLoginAdvanceRequest=Wire, AuthLoginCancelRequest=Wire,
                  LoginProviderKind=NS(GIT_HUB="gitHub"), AuthLoginMethod=NS(DEVICE_CODE="device-code"))
         client = NS(create_session=create, delete_session=delete, get_auth_status=status)
-        if ending == "completed":
+        if ending == "needs-account-selection":
+            async def choose(accounts):
+                assert accounts == [{"accountId": "opaque-id", "login": "octocat", "host": "github.com"}]
+                return "opaque-id"
+            assert (await copilot_bridge.login(client, sdk, emitted.append, choose))["authenticated"]
+        elif ending == "completed":
             assert await copilot_bridge.login(client, sdk, emitted.append) == {
                 "authenticated": True, "login": "octocat"}
         else:
-            with pytest.raises(copilot.CopilotError):
+            error_message = "plaintext" if ending == "needs-plaintext-consent" else "expired"
+            with pytest.raises(copilot.CopilotError, match=error_message):
                 await copilot_bridge.login(client, sdk, emitted.append)
         assert emitted == [{"login": {"url": "https://github.com/login/device", "code": "TEST-CODE"}}]
-        assert calls == [("begin", "gitHub", "device-code"), ("advance", "flow"),
+        advances = [("advance", "flow")] * (2 if ending == "needs-account-selection" else 1)
+        assert calls == [("begin", "gitHub", "device-code"), *advances,
                          ("cancel", "flow"), ("delete", "login-session")]
     asyncio.run(run())
+
+
+def test_saved_copilot_model_limit_allows_new_and_existing_conversations(monkeypatch, tmp_path):
+    model = "gpt-6.2-sol"
+    options = {model: {"context_window": 400000, "max_output_tokens": 128000}}
+    session.write_settings({"provider": "copilot", "model": model, "model_options": options})
+    config = session.new_config(tmp_path, interactive=True)
+    assert config["context_window"] == 400000
+    assert not config.get("max_output_tokens")
+
+    class Bridge:
+        def request(self, operation, data, **kwargs):
+            assert operation == "call" and data["model"] == model
+            assert "max_output_tokens" not in data and "てすと" in json.dumps(data["items"], ensure_ascii=False)
+            return {"output": {"role": "assistant", "content": "受信しました"}, "status": "completed"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(copilot, "Bridge", Bridge)
+    h = make_session(tmp_path, providers.Copilot.api_base, provider="copilot", model=model)
+    path = h / "config.json"
+    existing = {**json.loads(path.read_text()), **config, "max_output_tokens": 128000}
+    path.write_text(json.dumps(existing), encoding="utf-8")
+    (h / "task.md").write_text("てすと", encoding="utf-8")
+    assert Agent(h).run() == 0
+    assert any(item.get("content") == "受信しました" for item in transcript(h))
 
 
 def test_invalid_copilot_settings_never_start_the_adapter(monkeypatch, tmp_path):
