@@ -52,27 +52,8 @@ them well: with weaker models, traditional harnesses still do better ([Results](
 
 ## Install
 
-### Run the desktop app on Windows
-
-On **Windows 10/11 x64**, install Git for Windows, uv, Node.js 22.12 or later (with npm), and
-the 64-bit Python 3.12 distribution from python.org. Make these tools available on PATH.
-Open PowerShell and run the following commands to launch the Electron desktop app directly from this fork.
-This works without a code-signing certificate or Windows SDK.
-
-```powershell
-git clone https://github.com/kosuke0311/FreeHand.git
-cd FreeHand
-uv sync --locked --no-managed-python --python 3.12 --extra copilot
-cd desktop
-npm.cmd ci
-npm.cmd start
-```
-
-For subsequent launches, open PowerShell in the clone's `desktop` folder and run `npm.cmd start`.
-See the [Windows desktop guide](desktop/README.md#windows-x64) for installer builds.
-
-### macOS and Linux
-
+This fork adds a native **Windows 10/11 x64 desktop app** using Git for Windows.
+See the [Windows installer and build instructions](desktop/README.md#windows-x64).
 Desktop builds also target macOS (Apple Silicon and Intel) and Linux x64. The terminal CLI runs on macOS,
 Linux and Linux under WSL2.
 

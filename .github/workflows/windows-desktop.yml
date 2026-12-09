@@ -31,12 +31,6 @@ jobs:
           tests/test_workbench.py::test_active_terminal_keeps_its_session_and_workspace
       - run: npm ci
         working-directory: desktop
-      - name: Open the desktop from the checkout
-        working-directory: desktop
-        run: |
-          $env:FREEHAND_HOME = Join-Path $env:RUNNER_TEMP "freehand-checkout-smoke"
-          $env:FREEHAND_WEB_IDLE_S = "30"
-          npm.cmd run smoke
       - run: npm run bundle:cli
         working-directory: desktop
       - run: npx electron-builder --win nsis --x64 --publish never

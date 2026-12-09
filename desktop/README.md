@@ -40,11 +40,6 @@ install them manually. See the update and release requirements below.
 Use Windows 10 (1809 or later) or Windows 11 with Git for Windows installed and `git.exe` on PATH.
 Electron and the bundled Python service run directly on Windows. Commands and the integrated terminal use Git Bash.
 
-To run the Electron app from a clone, follow the [Windows quick start](../README.md#run-the-desktop-app-on-windows).
-The checkout uses its own Python environment. For subsequent launches, run `npm.cmd start` from `desktop`.
-
-### Installer
-
 Download the **Freehand-Windows-x64** artifact from a successful
 [Windows desktop build](https://github.com/kosuke0311/FreeHand/actions/workflows/windows-desktop.yml).
 Extract the ZIP, run the setup executable, and start **Freehand** from the Start menu.
@@ -64,7 +59,7 @@ npm.cmd run dist
 ```
 
 The installer is written to `desktop/dist/Freehand-<version>-windows-x64-setup.exe`.
-Use `npm.cmd run smoke` from `desktop` to test startup from the checkout with a hidden window.
+Use `npm.cmd start` to run from source or `npm.cmd run smoke` to test startup with a hidden window.
 
 ## Install the RPM on Fedora
 
