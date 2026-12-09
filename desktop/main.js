@@ -32,8 +32,9 @@ function findFreehand() {
   if (process.env.FREEHAND_BIN) return process.env.FREEHAND_BIN;
   const executable = process.platform === "win32" ? "freehand.exe" : "freehand";
   if (!app.isPackaged) {
-    const local = path.join(__dirname, "..", ".venv", process.platform === "win32" ? "Scripts" : "bin",
-      executable);
+    // On Windows, use the checkout's interpreter directly. The generated console launcher can be blocked by SAC.
+    const local = process.platform === "win32" ? path.join(__dirname, "..", ".venv", "Scripts", "python.exe")
+      : path.join(__dirname, "..", ".venv", "bin", executable);
     try { fs.accessSync(local, fs.constants.X_OK); return local; } catch { /* use the installed CLI */ }
   }
   const bundled = path.join(process.resourcesPath || __dirname, "freehand", executable);
@@ -94,7 +95,8 @@ const rememberFolder = (folder) => { if (folder === null || isFolder(folder)) re
 function startServer(bin) {
   return new Promise((resolve, reject) => {
     let out = "", err = "";
-    const run = spawn(bin, ["web", "--background"],
+    const usePython = process.platform === "win32" && !app.isPackaged && path.basename(bin) === "python.exe";
+    const run = spawn(bin, [...(usePython ? ["-I", "-m", "freehand"] : []), "web", "--background"],
       { cwd: lastFolder(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => { run.kill();
       reject(new Error("Local service startup timed out (45 seconds).")); }, 45000);
