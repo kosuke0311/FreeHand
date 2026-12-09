@@ -40,6 +40,11 @@ install them manually. See the update and release requirements below.
 Use Windows 10 (1809 or later) or Windows 11 with Git for Windows installed and `git.exe` on PATH.
 Electron and the bundled Python service run directly on Windows. Commands and the integrated terminal use Git Bash.
 
+To run the Electron app from a clone, follow the [Windows quick start](../README.md#run-the-desktop-app-on-windows).
+The checkout uses its own Python environment. For subsequent launches, run `npm.cmd start` from `desktop`.
+
+### Installer
+
 Download the **Freehand-Windows-x64** artifact from a successful
 [Windows desktop build](https://github.com/kosuke0311/FreeHand/actions/workflows/windows-desktop.yml).
 Extract the ZIP, run the setup executable, and start **Freehand** from the Start menu.
@@ -59,49 +64,7 @@ npm.cmd run dist
 ```
 
 The installer is written to `desktop/dist/Freehand-<version>-windows-x64-setup.exe`.
-Use `npm.cmd start` to run from source or `npm.cmd run smoke` to test startup with a hidden window.
-
-### Sign a Windows build locally
-
-For a PC running Smart App Control, obtain a code-signing identity from a trusted provider.
-Install the x64 Windows SDK SignTool and add it to PATH, or set `FREEHAND_SIGNTOOL` to its full path.
-Complete the checkout setup above through `npm.cmd ci`. In the same PowerShell session, select one signing method.
-See [Microsoft's Smart App Control signing guide][sac-signing].
-
-**Windows certificate store.** Install your provider's code-signing certificate in the current user's Personal store
-and connect its private key (for example, unlock the provider's hardware token). List the available certificates
-and set the thumbprint of the one you want to use.
-
-```powershell
-Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Format-Table Subject, Thumbprint, HasPrivateKey
-$env:FREEHAND_SIGN_THUMBPRINT = '<40 hexadecimal digits>'
-```
-
-**Azure Artifact Signing.** Set up a Public Trust certificate profile, install the x64 Artifact Signing client tools,
-and authenticate with an identity that has the Artifact Signing Certificate Profile Signer role for that profile.
-Create the metadata JSON with your endpoint, account name and certificate profile name.
-See the [eligibility and enrollment guide][azure-enrollment] and [SignTool integration guide][azure-integration].
-
-```powershell
-$env:FREEHAND_SIGN_DLIB = 'C:\path\to\x64\Azure.CodeSigning.Dlib.dll'
-$env:FREEHAND_SIGN_METADATA = 'C:\path\to\metadata.json'
-```
-
-From `desktop`, build both the setup and portable executables. The command signs the bundled CLI before its first
-startup check, preserves valid vendor signatures, and timestamps and verifies newly signed binaries.
-Signing or verification errors stop the build. After a successful build, check the results and launch the portable app.
-
-```powershell
-npm.cmd run dist:windows:signed
-if ($LASTEXITCODE -ne 0) { throw 'Signed build failed' }
-Get-ChildItem .\dist\signed\*.exe | Get-AuthenticodeSignature | Format-Table Status, Path
-$portable = Get-ChildItem .\dist\signed\*-windows-x64-portable.exe | Sort-Object LastWriteTime -Descending
-Start-Process -FilePath $portable[0].FullName
-```
-
-[sac-signing]: https://learn.microsoft.com/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control
-[azure-enrollment]: https://learn.microsoft.com/azure/artifact-signing/quickstart
-[azure-integration]: https://learn.microsoft.com/azure/artifact-signing/how-to-signing-integrations
+Use `npm.cmd run smoke` from `desktop` to test startup from the checkout with a hidden window.
 
 ## Install the RPM on Fedora
 

@@ -52,11 +52,26 @@ Codex、Claude Code、Gemini CLI、OpenCode、Pi、DeepSeek Harness と比較し
 
 ## インストール
 
-このフォークのデスクトップ版は **Windows 10/11 x64** に対応しています。Git for Windows をインストールすると、
-WSL を使わずに起動できます。インストーラーの取得方法と PowerShell でのビルド手順は
-[Windows 版の手順](desktop/README.md#windows-x64)にあります。
-Smart App Control が有効な PC 向けには、信頼されたコード署名証明書または Azure Artifact Signing を使い、
-インストーラーとポータブル版を[ローカルで署名付きビルド](desktop/README.md#sign-a-windows-build-locally)できます。
+### Windows でデスクトップ版を起動する
+
+**Windows 10/11 x64** に Git for Windows、uv、Node.js 22.12 以降（npm を含む）をインストールします。
+PowerShell で次のコマンドを実行すると、このフォークから Freehand のデスクトップ画面が開きます。
+証明書や Windows SDK の署名ツールは不要です。
+
+```powershell
+git clone https://github.com/kosuke0311/FreeHand.git
+cd FreeHand
+uv sync --locked --python 3.12 --extra copilot
+cd desktop
+npm.cmd ci
+npm.cmd start
+```
+
+2回目からは、クローンしたフォルダーの `desktop` で `npm.cmd start` を実行するだけです。
+インストーラーを作成する場合は[Windows 版の手順](desktop/README.md#windows-x64)を参照してください。
+
+### macOS と Linux
+
 macOS（Apple Silicon と Intel）と Linux（x64）向けのデスクトップ版もビルドできます。
 ターミナル CLI は macOS、Linux、WSL2 上の Linux に対応しています。
 

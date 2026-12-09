@@ -31,17 +31,16 @@ jobs:
           tests/test_workbench.py::test_active_terminal_keeps_its_session_and_workspace
       - run: npm ci
         working-directory: desktop
+      - name: Open the desktop from the checkout
+        working-directory: desktop
+        run: |
+          $env:FREEHAND_HOME = Join-Path $env:RUNNER_TEMP "freehand-checkout-smoke"
+          $env:FREEHAND_WEB_IDLE_S = "30"
+          npm.cmd run smoke
       - run: npm run bundle:cli
         working-directory: desktop
       - run: npx electron-builder --win nsis --x64 --publish never
         working-directory: desktop
-      - name: Test Windows signing hooks with the packaging compiler
-        working-directory: desktop
-        run: |
-          $toolset = 'app-builder-lib/out/toolsets/windows'
-          $env:MAKENSIS = node -e "require('$toolset').getMakeNsisPath().then(tool => console.log(tool.path))"
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $env:MAKENSIS)) { throw "Missing NSIS compiler" }
-          npm run test:build-deps
       - name: Open the bundled desktop and load the workbench
         run: |
           $env:FREEHAND_HOME = Join-Path $env:RUNNER_TEMP "freehand-smoke"
