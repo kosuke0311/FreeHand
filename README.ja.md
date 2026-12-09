@@ -54,14 +54,15 @@ Codex、Claude Code、Gemini CLI、OpenCode、Pi、DeepSeek Harness と比較し
 
 ### Windows でデスクトップ版を起動する
 
-**Windows 10/11 x64** に Git for Windows、uv、Node.js 22.12 以降（npm を含む）をインストールします。
+**Windows 10/11 x64** に Git for Windows、uv、Node.js 22.12 以降（npm を含む）、
+python.org 配布の Python 3.12（64ビット版）をインストールし、PATH に追加します。
 PowerShell で次のコマンドを実行すると、このフォークから Freehand のデスクトップ画面が開きます。
 証明書や Windows SDK の署名ツールは不要です。
 
 ```powershell
 git clone https://github.com/kosuke0311/FreeHand.git
 cd FreeHand
-uv sync --locked --python 3.12 --extra copilot
+uv sync --locked --no-managed-python --python 3.12 --extra copilot
 cd desktop
 npm.cmd ci
 npm.cmd start
