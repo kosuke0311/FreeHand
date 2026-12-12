@@ -64,7 +64,7 @@ def test_native_sdk_preserves_prompt_tools_history_and_one_call_per_turn(tmp_pat
         return params
     monkeypatch.setattr(copilot_bridge, "options", options)
     async def run():
-        client = sdk_module.CopilotClient(mode=copilot_bridge.SDK_MODE, github={"use_logged_in_user": False},
+        client = sdk_module.CopilotClient(mode=copilot_bridge.sdk_mode(), github={"use_logged_in_user": False},
             runtime=sdk_module.RuntimeConnection.for_inprocess(base_directory=str(tmp_path / "runtime")))
         try:
             params = original_options()

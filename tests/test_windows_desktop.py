@@ -1,19 +1,22 @@
 """Windows desktop process boundaries, exercised without a model account."""
 import os
+import runpy
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
 from freehand import daemon, gitflow, session
-from freehand.runtime import filelock, shellenv
+from freehand.runtime import filelock, shellprocess
 from freehand.terminals import Terminal
 from repl_driver import wait_until
 
 
-pytestmark = pytest.mark.skipif(os.name != "nt", reason="requires native Windows and Git for Windows")
+native_windows = pytest.mark.skipif(os.name != "nt", reason="requires native Windows and Git for Windows")
 
 
+@native_windows
 def test_desktop_service_owns_a_hidden_console_for_its_children(tmp_path, monkeypatch):
     popen = subprocess.Popen
 
@@ -36,6 +39,7 @@ def test_desktop_service_owns_a_hidden_console_for_its_children(tmp_path, monkey
         wait_until(lambda: daemon.read_state() is None, what="desktop service shutdown")
 
 
+@native_windows
 def test_refreshing_project_git_status_starts_hidden_processes(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     popen = subprocess.Popen
@@ -51,6 +55,7 @@ def test_refreshing_project_git_status_starts_hidden_processes(tmp_path, monkeyp
     assert len(flags) > 1 and all(flag & subprocess.CREATE_NO_WINDOW for flag in flags)
 
 
+@native_windows
 def test_session_lock_can_be_probed_without_releasing_its_owner(tmp_path):
     path = tmp_path / "session.lock"
     with path.open("a+") as owner:
@@ -60,18 +65,20 @@ def test_session_lock_can_be_probed_without_releasing_its_owner(tmp_path):
     assert not filelock.held(path)
 
 
+@native_windows
 def test_git_bash_timeout_stops_the_child(tmp_path):
     script = "touch started; (sleep 3; touch leaked) & wait"
-    proc = subprocess.Popen([shellenv.bash_executable(), "-lc", script], cwd=tmp_path)
+    proc = subprocess.Popen([shellprocess.bash_executable(), "-lc", script], cwd=tmp_path)
     try:
         wait_until((tmp_path / "started").exists, what="Git Bash in project directory")
     finally:
-        shellenv.kill_shell(proc)
+        shellprocess.kill_shell(proc)
     assert proc.wait(timeout=5) != 0
     time.sleep(3.2)
     assert not (tmp_path / "leaked").exists()
 
 
+@native_windows
 def test_integrated_terminal_runs_in_selected_folder_and_reports_exit(tmp_path):
     folder = tmp_path / "work 日本語"
     folder.mkdir()
@@ -86,3 +93,14 @@ def test_integrated_terminal_runs_in_selected_folder_and_reports_exit(tmp_path):
         assert term.read()["exit"] == 7
     finally:
         term.close()
+
+
+@pytest.mark.parametrize("present", [True, False])
+def test_windows_bundle_includes_the_build_pythons_rejected_cas(tmp_path, monkeypatch, present):
+    import ssl
+    hook = Path(__file__).resolve().parents[1] / "desktop/scripts/pyinstaller-hooks/hook-freehand.py"
+    monkeypatch.setattr(ssl, "__file__", str(tmp_path / "ssl.py"))
+    pem = tmp_path / "codex-rejected-cas.pem"
+    if present:
+        pem.touch()
+    assert runpy.run_path(str(hook))["datas"] == ([(str(pem), ".")] if present else [])

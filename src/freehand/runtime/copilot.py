@@ -29,6 +29,18 @@ class CopilotError(Exception):
         self.status = status
 
 
+def restore_output_limit(cfg: dict[str, Any]) -> None:
+    """Discard only a catalog cap copied by older model pickers. Keep explicitly configured limits."""
+    if not cfg.get("max_output_tokens"):
+        return
+    options = cfg.get("model_options") or {}
+    model = options.get(cfg.get("model")) if isinstance(options, dict) else None
+    defaults = cfg.get("model_defaults")
+    if (isinstance(model, dict) and model.get("max_output_tokens") == cfg["max_output_tokens"]
+            and isinstance(defaults, dict) and not defaults.get("max_output_tokens")):
+        cfg["max_output_tokens"] = None
+
+
 def available() -> bool:
     return bool(os.environ.get("FREEHAND_COPILOT_PYTHON")) or (
         sys.version_info >= (3, 11) and importlib.util.find_spec("copilot") is not None)

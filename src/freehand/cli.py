@@ -935,7 +935,7 @@ def cmd_web(args: argparse.Namespace) -> int:
     """The interface in a browser window (or, with --json, for the desktop app that starts this)."""
     from freehand import daemon, server
     if os.name == "nt":
-        from freehand.runtime.shellenv import bash_executable
+        from freehand.runtime.shellprocess import bash_executable
         try:
             bash_executable()
         except FileNotFoundError as exc:

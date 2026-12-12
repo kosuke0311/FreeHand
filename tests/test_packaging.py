@@ -29,17 +29,6 @@ def test_runtime_and_desktop_versions_match_the_package():
 DEBIAN_CA = "/etc/ssl/certs/ca-certificates.crt"
 
 
-@pytest.mark.parametrize("present", [True, False])
-def test_windows_bundle_includes_the_build_pythons_rejected_cas(tmp_path, monkeypatch, present):
-    import ssl
-    hook = Path(__file__).resolve().parents[1] / "desktop/scripts/pyinstaller-hooks/hook-freehand.py"
-    monkeypatch.setattr(ssl, "__file__", str(tmp_path / "ssl.py"))
-    pem = tmp_path / "codex-rejected-cas.pem"
-    if present:
-        pem.touch()
-    assert runpy.run_path(str(hook))["datas"] == ([(str(pem), ".")] if present else [])
-
-
 @pytest.mark.parametrize("platform,present,defaults_exist,overrides,expected_file", [
     ("darwin", {"/etc/ssl/cert.pem"}, True, {}, "/etc/ssl/cert.pem"),
     ("darwin", {"/etc/ssl/cert.pem"}, True, {"SSL_CERT_FILE": "/custom/roots.pem"}, "/custom/roots.pem"),

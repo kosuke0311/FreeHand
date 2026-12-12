@@ -15,7 +15,7 @@ from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
 
 from freehand.runtime.agent import image_part, truncate_middle
-from freehand.runtime.shellenv import bash_executable, kill_shell
+from freehand.runtime.shellprocess import bash_executable, kill_shell
 from freehand.session import GIT
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache", "dist", "build",

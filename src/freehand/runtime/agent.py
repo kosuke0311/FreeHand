@@ -45,7 +45,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 try:                                   # imported as freehand.runtime.agent
-    from . import filelock
+    from . import copilot as _copilot
+    from . import filelock, shellprocess
     from . import auth as _auth
     from . import providers as _providers
     from . import compaction as _compaction
@@ -54,7 +55,9 @@ try:                                   # imported as freehand.runtime.agent
     from . import calltrace as _trace
 except ImportError:                    # run as a script (container mode): its own directory holds the siblings
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import copilot as _copilot
     import filelock
+    import shellprocess
     import auth as _auth  # noqa: E402
     import providers as _providers  # noqa: E402
     import compaction as _compaction  # noqa: E402
@@ -800,7 +803,7 @@ class Agent:
             proc, resp, abort = self._proc, self._resp, self._abort
         if proc is not None:
             try:
-                _shellenv.kill_shell(proc)
+                shellprocess.kill_shell(proc)
             except (ProcessLookupError, PermissionError):
                 pass
         if abort is not None:
@@ -905,14 +908,8 @@ class Agent:
             return
         cfg = dict(DEFAULT_CONFIG)
         cfg.update(data)
-        if cfg.get("provider") == _providers.COPILOT and cfg.get("max_output_tokens"):
-            # A conversation saved by the old picker also has the catalog limit copied into its active settings.
-            options = cfg.get("model_options") or {}
-            model = options.get(cfg.get("model")) if isinstance(options, dict) else None
-            defaults = cfg.get("model_defaults")
-            if (isinstance(model, dict) and model.get("max_output_tokens") == cfg["max_output_tokens"]
-                    and isinstance(defaults, dict) and not defaults.get("max_output_tokens")):
-                cfg["max_output_tokens"] = None
+        if cfg.get("provider") == _providers.COPILOT:
+            _copilot.restore_output_limit(cfg)
         if not data.get("api_key_env"):
             # Not DEFAULT_CONFIG's OPENAI_API_KEY for a config that names none: key_env() decides, by the address.
             cfg["api_key_env"] = None
@@ -1528,7 +1525,7 @@ class Agent:
             if blocked:
                 return f"bash: blocked by hook: {blocked}"
         t1 = now()
-        shell = _shellenv.bash_executable()
+        shell = shellprocess.bash_executable()
         with open(outfile, "wb") as f:
             f.write(f"$ {cmd}\n".encode())
             f.flush()
@@ -1540,19 +1537,19 @@ class Agent:
                 cancelled = self._cancel.is_set()
             if cancelled:
                 try:
-                    _shellenv.kill_shell(p)
+                    shellprocess.kill_shell(p)
                 except (ProcessLookupError, PermissionError):
                     pass
             killed = False
             try:
                 rc = p.wait(timeout=timeout)
             except KeyboardInterrupt:          # the person interrupted: the command's own session never sees Ctrl-C
-                _shellenv.kill_shell(p)
+                shellprocess.kill_shell(p)
                 p.wait()
                 raise
             except subprocess.TimeoutExpired:
                 killed = True
-                _shellenv.kill_shell(p)
+                shellprocess.kill_shell(p)
                 rc = p.wait()
             finally:
                 with self._cancel_lock:
