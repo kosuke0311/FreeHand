@@ -1,6 +1,8 @@
 // UI chrome only. Messages, code, paths, terminal output and model/provider diagnostics are never translated.
 (() => {
   const zh = {
+    "Waiting for your answer": "等待你的回答", "Type your own answer": "输入你的回答", "Send answer": "发送回答",
+    "Enter an answer.": "请输入回答。", "This question is no longer waiting for an answer.": "此问题已结束。",
     "Saved connections": "已保存的连接", "Connection name": "连接名称", "Service preset": "服务预设",
     "Context window": "上下文窗口", "Output token limit": "输出 Token 上限",
     "Override model ID": "覆盖模型 ID", "Override reasoning_effort": "覆盖推理强度",

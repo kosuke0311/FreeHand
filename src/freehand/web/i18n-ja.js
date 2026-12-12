@@ -1,6 +1,11 @@
 // Japanese UI strings use English keys so upstream additions can fall back to English independently.
 window.freehandJapanese = {
   strings: {
+    "Waiting for your answer": "回答を待っています",
+    "Type your own answer": "自由に回答を入力",
+    "Send answer": "回答を送信",
+    "Enter an answer.": "回答を入力してください。",
+    "This question is no longer waiting for an answer.": "この質問の回答受付は終了しました。",
     "Saved connections": "保存済みの接続",
     "Connection name": "接続名",
     "Service preset": "サービスのプリセット",

@@ -41,6 +41,7 @@ def send_json(handler, status, payload, headers=None):
         handler.send_header(k, v)
     handler.end_headers()
     handler.wfile.write(data)
+    finish_body(handler)
 
 
 def stream_events(resp):
@@ -57,13 +58,33 @@ def stream_events(resp):
 
 
 def send_sse(handler, events, content_type="text/event-stream"):
+    frames = (f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode() for ev in events)
+    send_frames(handler, frames, content_type)
+
+
+def send_frames(handler, frames, content_type):
     handler.send_response(200)
     if content_type:                      # the ChatGPT sign-in route sends no Content-Type at all
         handler.send_header("Content-Type", content_type)
+    if sys.platform == "win32":
+        # A socket close can reset the last SSE events on Windows. Give the client a definite end of body.
+        frames = list(frames)
+        handler.send_header("Content-Length", str(sum(map(len, frames))))
     handler.end_headers()
-    for ev in events:
-        handler.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
+    for frame in frames:
+        handler.wfile.write(frame)
+    finish_body(handler)
+
+
+def finish_body(handler):
     handler.wfile.flush()
+    if sys.platform == "win32" and handler.close_connection:
+        # Once Content-Length is satisfied, let the client close its end first to avoid a reset on loopback.
+        try:
+            handler.connection.settimeout(2)
+            handler.rfile.read(1)
+        except OSError:
+            pass
 
 
 class FakeResponses:

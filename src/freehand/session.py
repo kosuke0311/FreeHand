@@ -874,8 +874,12 @@ def export_markdown(d: Path, max_output_lines: int = 60) -> str:
                 out += [f"{fence}diff", str(args.get("patch", "")).strip(), fence, ""]
             elif ev.get("tool") == "finish":
                 out += [f"**Finished:** {args.get('summary', '')}", ""]
+            elif ev.get("tool") == "ask_user":
+                out += ["## Model", "", str(args.get("question", "")), ""]
             else:
                 out += [f"`{ev.get('tool')}` {json.dumps(args)}", ""]
+        elif kind == "tool_result" and ev.get("tool") == "ask_user":
+            out += ["## You", "", str(ev["answer"]), ""]
         elif kind == "tool_result" and ev.get("tool") == "bash":
             if not open_console:
                 out += [f"{fence}console"]

@@ -884,6 +884,12 @@ class Renderer:
                     self.close_line()
                     if event != "response.completed":
                         self.spinner.start("thinking")
+        elif kind == "answer":
+            self.info(Text(clean(data["question"])))
+            self.user(data["answer"])
+        elif kind in ("tool_start", "tool_end") and data["name"] == "ask_user":
+            self.settle()
+            self.close_line()
         elif kind == "tool_start":
             self.settle()
             self.tool_file, self._tail = data.get("output"), (None, [])
@@ -1208,7 +1214,9 @@ class Renderer:
 
     def replay(self, entry: dict[str, Any]) -> None:
         k = entry["kind"]
-        if k == "user":
+        if k == "answer":
+            self("answer", entry)
+        elif k == "user":
             n = int(entry.get("images") or 0)
             self.user(entry["text"], [f"{n} image{'s' * (n != 1)}"] if n else None)
         elif k == "assistant":
@@ -1337,6 +1345,7 @@ class Interactive:
         self.agent.log_to_stderr = False
         self.agent.login_hint = "/login"           # a failed sign-in is fixed from here, without leaving
         self.agent.observer = self.observe
+        self.agent.questions_enabled = True
         self.agent.steerable = True                # someone types here: a message can steer a running response
         hooks.attach(self.agent, session_dir, self.cwd)
         self.resumed = bool(self.agent.start())
@@ -1565,6 +1574,13 @@ class Interactive:
                              history=inputs.ProjectHistory(str(auth.home() / "history"), self.cwd), style=self.style,
                              needs_arg=NEEDS_ARG, input=self.pt_input, output=self.pt_output, log=self.log,
                              vim=settings.get("editor_mode") == "vim")
+        # Only the prompt thread may read the terminal. Keep a half-typed message separate from the answer.
+        def show_question(app: Any) -> None:
+            if self.agent.question and not self.stopping and not app.is_done:
+                self.prefill = area.buffer.text
+                app.exit(result="")
+
+        area.app.before_render += show_question
         kind = settings.get("context_bar")
         area.bar_kind = kind if kind in meter.KINDS else "wide"
         return area
@@ -1703,11 +1719,34 @@ class Interactive:
                     and g.calls and g.calls[-1]["result"] is None:
                 g.block.changed()
 
+    def answer_question(self, pending: dict[str, Any]) -> None:
+        question = clean(pending["question"])
+        options = pending["options"]
+        if options:
+            rows = [(" ".join(clean(option).split()), "") for option in options]
+            choice = self.select("Choose an answer", [*rows, ("Type your own answer…", "")],
+                                 subtitle=question, filterable=False)
+            if choice is None:
+                self.interrupt()
+                return
+            if choice < len(options):
+                self.agent.answer_question(pending["id"], options[choice])
+                return
+        answer = self.ask("Your answer", subtitle=question, required=True)
+        if answer is None:
+            self.interrupt()
+        else:
+            self.agent.answer_question(pending["id"], answer)
+
     def loop(self, patch_stdout: Any) -> int:
         assert self.prompt is not None
         # inline, output from the working thread appears above the input; on the full screen it goes to the log
         with patch_stdout(raw=True) if self.log is None else contextlib.nullcontext():
             while True:
+                question = self.agent.question
+                if question and not self.stopping:
+                    self.answer_question(question)
+                    continue
                 if self.setup_due:                      # nothing to sign a request with: offer the ways to get it
                     self.setup_due = False
                     self.login()
@@ -2111,11 +2150,11 @@ class Interactive:
         finally:
             self.asking = None
 
-    def ask(self, title: str, subtitle: str = "", default: str = "") -> str | None:
+    def ask(self, title: str, subtitle: str = "", default: str = "", *, required: bool = False) -> str | None:
         self.asking = title
         try:
             return tui.ask(title, style=self.style, subtitle=subtitle, default=default, input=self.pt_input,
-                           output=self.pt_output, log=self.log)
+                           output=self.pt_output, log=self.log, required=required)
         finally:
             self.asking = None
 

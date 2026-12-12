@@ -1634,7 +1634,7 @@ def secret(title: str, *, style: Any, subtitle: str = "", input: Any = None, out
 
 
 def ask(title: str, *, style: Any, subtitle: str = "", default: str = "", input: Any = None, output: Any = None,
-        log: ScreenLog | None = None, hidden: bool = False) -> str | None:
+        log: ScreenLog | None = None, hidden: bool = False, required: bool = False) -> str | None:
     """A line to type (*hidden*: shown as dots, its spaces dropped, as a key's are): Enter returns it, Esc gives it
     up (None)."""
     buffer = Buffer(multiline=False, document=Document(default, len(default)))
@@ -1654,7 +1654,8 @@ def ask(title: str, *, style: Any, subtitle: str = "", default: str = "", input:
     @kb.add("enter")
     def _(event: Any) -> None:
         text = "".join(buffer.text.split()) if hidden else buffer.text.strip()
-        event.app.exit(result=text or None)
+        if text or not required:
+            event.app.exit(result=text or None)
 
     # eager: the line editor's Alt bindings made a lone Esc wait a second for the key after it
     @kb.add("escape", eager=True)

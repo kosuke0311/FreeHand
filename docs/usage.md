@@ -61,6 +61,12 @@ stays under that line with how it ended and the end of its output; Ctrl-O shows 
 While the model works, a line above the input names the command that is running and for how long. Below sit the
 input and a footer with the model, context use and cost.
 
+In the terminal, browser and desktop app, the model can use `ask_user` to ask one question and wait for your
+answer. In the terminal, use ↑/↓ and Enter to pick an option or select “Type your own answer…”. In the browser
+and desktop app, select an option or enter your own text, then choose **Send answer**. Esc stops the turn.
+Answers are saved with the conversation and sent to the model as text. Keep passwords and API keys out of them.
+Headless runs and ACP sessions do not offer this tool.
+
 | Key | What it does |
 |---|---|
 | Enter | send; while the model works, the message is delivered at its next step |

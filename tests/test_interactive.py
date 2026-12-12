@@ -288,7 +288,9 @@ def test_repl_sends_a_message_with_context_runs_a_command_and_quits(tmp_path):
     sent = srv.requests[0]
     first = sent["input"][0]["content"][0]["text"]
     assert first.startswith("<context>\n<environment>") and first.endswith("</context>\n\nhello there")
-    assert sent["instructions"].endswith(session.INTERACTIVE_NOTE + progress.PROMPT)    # progress updates: on
+    assert [tool["name"] for tool in sent["tools"]] == ["bash", "ask_user"]
+    # The interactive note is saved in prompt.md with native line endings. Progress is appended in memory.
+    assert sent["instructions"].endswith(session.INTERACTIVE_NOTE.replace("\n", os.linesep) + progress.PROMPT)
     assert sent["reasoning"]["summary"] == "auto"
     assert "Hello from the model." in drv.out and "Session saved" in drv.out
 

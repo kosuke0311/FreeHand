@@ -311,7 +311,7 @@ class Hub:
                 d = session.sessions_dir() / sid
                 if "/" in sid or sid in (".", "..") or not (d / "session.json").is_file():
                     raise ApiError(404, "No such session.")
-                self.controllers[sid] = Controller(d, Path(session.info(d).get("cwd") or self.cwd))
+                self.controllers[sid] = Controller(d, Path(session.info(d).get("cwd") or self.cwd), questions=True)
             return self.controllers[sid]
 
     def listed_sessions(self) -> list[dict[str, Any]]:
@@ -770,7 +770,7 @@ class Hub:
         if str(cwd) in ((session.load_settings().get("web_projects") or {}).get("hidden") or []):
             self.list_project(cwd, True)              # worked in again: it is a project of the sidebar again
         with self.lock:
-            self.controllers[d.name] = Controller(d, Path(session.info(d)["cwd"]))
+            self.controllers[d.name] = Controller(d, Path(session.info(d)["cwd"]), questions=True)
             return self.controllers[d.name]
 
 
@@ -1215,6 +1215,13 @@ class Handler(BaseHTTPRequestHandler):
                 url = hub.html_previews.url(path) if action == "browser" and path.suffix.lower() in HTML_FILES else ""
                 linked_file_action(path, action, browser_url=url, editor=str(data.get("editor", "code")))
                 return {"ok": True}
+            if action == "answer":
+                answer = data.get("answer")
+                if not isinstance(answer, str) or not answer.strip():
+                    raise ApiError(400, "Enter an answer.")
+                if not c.agent.answer_question(data.get("id"), answer):
+                    raise ApiError(409, "This question is no longer waiting for an answer.")
+                return {"ok": True}
             if action == "message":
                 images = []
                 for img in (data.get("images") or [])[:IMAGES_MAX]:
@@ -1298,6 +1305,8 @@ def make_server(cwd: Path, port: int = 0) -> tuple[ThreadingHTTPServer, Hub]:
     def close_workbench() -> None:
         for controller in list(hub.controllers.values()):
             controller.closed = True
+            if controller.agent.question:
+                controller.interrupt()
             controller.suggestions.cancel()
         hub.workbench.close()
         hub.html_previews.close()

@@ -5,17 +5,15 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from fakes import SERVER_POLL_INTERVAL, send_json
+from fakes import SERVER_POLL_INTERVAL, send_frames, send_json
 
 
 def _sse(handler, events, content_type="text/event-stream"):
-    handler.send_response(200)
-    handler.send_header("Content-Type", content_type)
-    handler.end_headers()
-    for name, payload in events:
+    def frame(name, payload):
         line = f"event: {name}\n" if name else ""
-        handler.wfile.write(f"{line}data: {payload if isinstance(payload, str) else json.dumps(payload)}\n\n".encode())
-    handler.wfile.flush()
+        return f"{line}data: {payload if isinstance(payload, str) else json.dumps(payload)}\n\n".encode()
+
+    send_frames(handler, (frame(*event) for event in events), content_type)
 
 
 class _Server:

@@ -558,6 +558,22 @@ code.math.display.m-src { display: block; text-align: left; padding: 8px 12px; b
 /* ---- the composer ---- */
 #dock { position: relative; padding: 0 32px 18px; background: var(--bg); }
 #dock > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+#user-question:not([hidden]) ~ :is(#composer, #hint) { display: none; }
+#user-question { padding: 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--raised);
+  box-shadow: var(--shadow); max-height: 55vh; overflow-y: auto; font-size: 14px; }
+#question-text { font-weight: 600; margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#user-question label { display: flex; align-items: baseline; gap: 10px; border-radius: 8px; padding: 8px;
+  cursor: pointer; overflow-wrap: anywhere; white-space: pre-wrap; }
+#user-question label:hover { background: var(--hover); }
+#user-question label:has(:checked) { background: var(--select); }
+#user-question input[type=radio] { margin: 0; accent-color: var(--violet); flex-shrink: 0; }
+.answer-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end;
+  margin-top: 10px; }
+.answer-actions input { flex: 1 1 180px; min-width: 0; background: var(--bg); border: 1px solid var(--hair);
+  padding: 9px 12px; border-radius: 9px; }
+.answered { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid var(--hair); padding-left: 14px;
+  margin: 16px 0; color: var(--muted); }
+.answered strong { color: var(--ink); display: block; margin-top: 4px; font-weight: 500; }
 #dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; max-width: none;
                 background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 #notice { margin-bottom: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--amber) 50%, var(--hair));

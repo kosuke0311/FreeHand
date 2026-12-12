@@ -89,6 +89,11 @@ freehand -p "fix the failing test"   # headless: activity on stderr, the final s
 freehand web              # the same sessions in a browser window
 ```
 
+対話中にモデルが `ask_user` で質問したら、選択肢を一つ選ぶか、自由に回答を入力できます。
+ブラウザーとデスクトップ版では「回答を送信」を押します。ターミナルでは ↑↓ と Enter で選択し、
+自由入力には「Type your own answer…」を選びます。Esc で作業を中断できます。
+回答は会話に保存されるため、パスワードや API キーは入力しないでください。
+
 すべてのコマンド、キー操作、スラッシュコマンド、設定については、[docs/usage.md](docs/usage.md) と
 [docs/config.md](docs/config.md) を参照してください。
 

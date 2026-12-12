@@ -88,8 +88,8 @@ def _known_calls(d: Path) -> dict[str, Any]:
 
 
 def timeline(d: Path) -> Iterator[dict[str, Any]]:
-    """Entries: user, shared, assistant, reasoning, bash, apply_patch, view_image, finish, edit, interrupt, refusal,
-    changes, step, turn_end. A rewind (Esc Esc) takes back everything from the message it went back before."""
+    """Entries: user, shared, assistant, answer, reasoning, bash, apply_patch, view_image, finish, edit, interrupt,
+    refusal, changes, step, turn_end. A rewind (Esc Esc) takes back everything from the message it went back before."""
     out: list[dict[str, Any]] = []
     for e in _timeline(d):
         if e["kind"] != "rewind":
@@ -134,8 +134,12 @@ def _timeline(d: Path) -> Iterator[dict[str, Any]]:
                 pending = {"kind": str(ev.get("tool")), "args": args, "result": None}
         elif kind == "tool_result":
             if pending and pending["kind"] == ev.get("tool"):
-                pending["result"] = ev
-                yield pending
+                if pending["kind"] == "ask_user":
+                    yield {"kind": "answer", "question": pending["args"].get("question", ""),
+                           "answer": ev["answer"], "ts": ev.get("ts")}
+                else:
+                    pending["result"] = ev
+                    yield pending
                 pending = None
         elif kind == "transcript_edit":
             yield {"kind": "edit", "you": ev.get("when") == "between turns", "before": ev.get("items_before"),
@@ -302,6 +306,9 @@ def export_html(d: Path) -> str:
                        f'{html.escape(e["text"])}</pre></div>')
         elif k == "assistant":
             out.append(f'<div class="entry reply">{_md(e["text"])}</div>')
+        elif k == "answer":
+            out.append(f'<div class="entry"><div class="label">{html.escape(e["question"])}</div>'
+                       f'<div class="you">{html.escape(e["answer"])}</div></div>')
         elif k == "bash":
             r = e.get("result") or {}
             command = str(e["args"].get("command") or e["args"].get("_truncated") or "")    # _truncated: unreadable

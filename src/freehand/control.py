@@ -109,6 +109,8 @@ def history(d: Path) -> list[dict[str, Any]]:
             out.append({"type": "shared", "text": clip(e["text"])})
         elif k == "assistant":
             out.append({"type": "assistant", "text": e["text"], "at": e.get("ts")})
+        elif k == "answer":
+            out.append({"type": "answer", "question": e["question"], "answer": e["answer"], "at": e.get("ts")})
         elif k == "reasoning":
             out.append({"type": "thought", "text": e["text"], "at": e.get("ts")})
         elif k == "finish":
@@ -190,11 +192,12 @@ said_item = ui.said_item
 
 
 class Controller:
-    def __init__(self, session_dir: Path, cwd: Path) -> None:
+    def __init__(self, session_dir: Path, cwd: Path, *, questions: bool = False) -> None:
         self.dir, self.cwd = session_dir, cwd
         self.agent = Agent(session_dir)
         self.agent.log_to_stderr = False
         self.agent.observer = self.observe
+        self.agent.questions_enabled = questions
         self.agent.steerable = True                # someone types here: a message can steer a running response
         hooks.attach(self.agent, session_dir, cwd)
         resumed = bool(self.agent.start())
@@ -292,7 +295,7 @@ class Controller:
             queued, waiting = list(self.queued), list(self.waiting)
         return {"id": self.dir.name, "title": info.get("title") or "", "cwd": str(self.cwd), "busy": self.busy,
                 "project": session.project_path(info), "stopping": self.stopping,
-                "retry": self.retry, "transport_notice": self.transport_notice,
+                "retry": self.retry, "transport_notice": self.transport_notice, "question": self.agent.question,
                 "elsewhere": bool(self.elsewhere and not self.busy),
                 "pinned": bool(info.get("pinned")), "archived": bool(info.get("archived")),
                 "model": cfg.get("model"), "reasoning_effort": cfg.get("reasoning_effort"),
@@ -418,6 +421,10 @@ class Controller:
                 self.emit({"type": "reasoning", "delta": d.get("delta", "")})
             elif event in ("response.output_item.done", "response.completed", "response.reasoning_summary_part.done"):
                 self.emit({"type": "block_end"})
+        elif kind in ("question", "answer"):
+            self.emit({"type": kind, **data})
+        elif kind in ("tool_start", "tool_end") and data["name"] == "ask_user":
+            return
         elif kind == "tool_start":
             self._turn_tools += 1
             self.emit({"type": "tool_start", "name": data["name"], "args": data["args"]})

@@ -1054,6 +1054,54 @@ def test_web_e2e_the_composer_does_not_lose_or_misread_what_the_person_does(tmp_
     assert len(srv.requests) == 4 and "/usr/local/bin is not on my PATH" in json.dumps(srv.requests[3]["input"])
 
 
+def test_web_e2e_ask_user_chooses_types_and_stops(tmp_path, isolated_home, chrome_page):
+    page = chrome_page
+    srv = FakeResponses([[call("ask_user", 1, question="形式は？", options=["Stop", "<b>JSON</b>"])],
+                         [call("ask_user", 2, question="名前は？", options=["output"])],
+                         [say("All done")], [call("ask_user", 3, question="Next?")]])
+    httpd = _serve_page(tmp_path, srv, page)
+    try:
+        _type(page, "convert")
+        _press(page, "Enter", 13)
+        page.wait_for("$('question-text')?.textContent === '形式は？'")
+        previous = page.eval("view.state.question.id")
+        page.eval("freehandLanguage('ja')")
+        page.wait_for("$('user-question').querySelector('button.ink').textContent === '回答を送信'")
+        assert page.eval("$('user-question').querySelector('label').textContent") == "Stop"
+        assert not page.eval("Boolean($('user-question').querySelector('b'))")
+        assert page.eval("$('user-question').querySelector('button.ink').disabled")
+        page.eval("$('user-question').querySelectorAll('label')[1].click()")
+        assert len(srv.requests) == 1
+        page.eval("$('user-question').querySelector('button.ink').click()")
+        page.wait_for("$('question-text')?.textContent === '名前は？'")
+        page.eval("window.beforeReload = true")
+        page.call("Page.reload")
+        page.wait_for("!window.beforeReload && document.getElementById('question-text')?.textContent === '名前は？'")
+        assert page.eval(f"api(at('answer'), {{id:'{previous}', answer:'stale'}}).catch(e => e.httpStatus)") == 409
+        page.eval("$('user-question').querySelector('label').click()")
+        page.eval("$('user-question').querySelector('input[type=text]').focus()")
+        page.call("Input.insertText", {"text": "!custom name"})
+        assert page.eval("document.activeElement.value") == "!custom name"
+        assert not page.eval("$('user-question').querySelector('button.ink').disabled")
+        _press(page, "Enter", 13)
+        page.wait_for("!view.state.busy && log.textContent.includes('All done')")
+        assert page.eval("Array.from(log.querySelectorAll('.answered strong'), n => n.textContent)") == [
+            "<b>JSON</b>", "!custom name"]
+        results = [i["output"] for i in srv.requests[2]["input"] if i.get("type") == "function_call_output"]
+        assert results == ["<b>JSON</b>", "!custom name"]
+        assert page.eval("view.sent") == ["convert"]
+        _type(page, "more")
+        _press(page, "Enter", 13)
+        page.wait_for("$('question-text')?.textContent === 'Next?'")
+        page.eval("$('user-question').querySelector('.quiet').click()")
+        page.wait_for("!view.state.busy && $('user-question').hidden")
+        assert len(srv.requests) == 4 and not page.exceptions
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        srv.close()
+
+
 def test_web_e2e_two_tabs_on_one_session_stay_in_step(tmp_path, isolated_home, chrome_page):
     srv = FakeResponses([[say("first")], [call("bash", 1, command="sleep 3")], [say("slept")]])
     httpd = _serve_page(tmp_path, srv, chrome_page)

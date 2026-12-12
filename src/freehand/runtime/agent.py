@@ -269,8 +269,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
 }
 
-def tool_specs(user: str = "root") -> list[dict[str, Any]]:
-    """The one tool, bash. Its description names the account commands run as (root in most task containers)."""
+def tool_specs(user: str = "root", *, questions: bool = False) -> list[dict[str, Any]]:
+    """Only advertise questions when the interface can collect an answer."""
     specs = _tool_specs(user)
     params = specs[0]["parameters"]
     params["properties"]["description"] = {
@@ -291,6 +291,24 @@ def tool_specs(user: str = "root") -> list[dict[str, Any]]:
         ),
     }
     params["required"].append("description")
+    if questions:
+        specs.append({
+            "type": "function",
+            "name": "ask_user",
+            "description": (
+                "Ask the user one question in their language and wait for their answer. Optionally suggest "
+                "choices. The user can always type a different answer. Never request secrets or credentials."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["question"],
+                "additionalProperties": False,
+            },
+        })
     return specs
 
 
@@ -374,6 +392,12 @@ def invalid_arguments(name: str | None, args: Any) -> str | None:
     """Why a tool call cannot run as given, or None. Streamed tool inputs can arrive truncated or mistyped."""
     if not isinstance(args, dict):
         return f"{name}: arguments must be a JSON object; nothing was run"
+    if name == "ask_user":
+        question, options = args.get("question"), args.get("options", [])
+        if not isinstance(question, str) or not question.strip():
+            return "ask_user: question must be a non-empty string"
+        if not isinstance(options, list) or not all(isinstance(s, str) and s.strip() for s in options):
+            return "ask_user: options must be an array of non-empty strings"
     missing = [k for k in REQUIRED_ARGS.get(str(name), ()) if not isinstance(args.get(k), str)]
     if missing:
         return f"{name}: missing or invalid argument(s) {', '.join(missing)}; nothing was run. Received: {json.dumps(args)[:500]}"
@@ -741,6 +765,10 @@ class Agent:
         self._steer: Any = None                        # while a steerable call runs: sends a message into it
         self.tools_gate: Any = None                    # an Event set once the files' snapshot is taken (see ui)
         self.steerable = False                         # set by an interface someone types into (see Responses)
+        self.questions_enabled = False
+        self.question: dict[str, Any] | None = None
+        self._answered = threading.Event()
+        self._answer = ""
         self._ws_off = False                           # the service refused WebSocket mode: HTTP for the session
         self._inbox: list[tuple[str, list[dict[str, Any]]]] = []  # keep each message paired with its images
         self._inbox_lock = threading.Lock()
@@ -763,7 +791,7 @@ class Agent:
 
     @property
     def tools(self) -> list[dict[str, Any]]:
-        return tool_specs(self.user)
+        return tool_specs(self.user, questions=self.questions_enabled)
 
     # ---- files -------------------------------------------------------------------------------------------------- #
     def log(self, msg: str) -> None:
@@ -827,6 +855,35 @@ class Agent:
     def _sleep(self, seconds: float) -> None:
         if self._cancel.wait(seconds):
             raise Cancelled()
+
+    def answer_question(self, question_id: str, text: str) -> bool:
+        """Only the first reply to the current question wins, even with multiple tabs open."""
+        with self._cancel_lock:
+            question = self.question
+            if not question or question["id"] != question_id or self._cancel.is_set() or not text.strip():
+                return False
+            self.question = None
+            self._answer = text.strip()
+            self._answered.set()
+            return True
+
+    def tool_ask_user(self, args: dict[str, Any]) -> str:
+        self._answered.clear()
+        self._set_abort(self._answered.set)
+        try:
+            self._check_cancel()
+            question = {"id": uuid.uuid4().hex, "question": args["question"], "options": args.get("options", [])}
+            self.question = question
+            self.observe("question", question=question)
+            self._answered.wait()
+            self._check_cancel()
+            self.journal("tool_result", tool="ask_user", answer=self._answer)
+            self.observe("answer", question=args["question"], answer=self._answer)
+            return self._answer
+        finally:
+            self.question = None
+            self._answer = ""
+            self._set_abort(None)
 
     def queue_message(self, text: str, images: list[dict[str, Any]] | None = None) -> None:
         """Keep a whole message for the next call. Only text-only messages use the live steering transport."""
@@ -1849,6 +1906,8 @@ class Agent:
                     try:
                         if name == "bash":
                             result = self.tool_bash(args, k)
+                        elif name == "ask_user" and self.questions_enabled:
+                            result = self.tool_ask_user(args)
                         else:
                             result = f"unknown tool {name}"
                     except Cancelled:

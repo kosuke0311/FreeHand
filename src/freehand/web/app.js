@@ -865,10 +865,12 @@ function toolDescription(args) {
 }
 
 function liveDescription() {
+  if (view.state?.question) return "";
   return toolDescription(view.tool?.args) || view.workDescription;
 }
 
 function liveLabel() {
+  if (view.state?.question && !view.state.stopping) return "Waiting for your answer";
   return view.state?.stopping ? "Stopping…" : liveDescription() || "Working";
 }
 
@@ -943,7 +945,7 @@ function foldRun(nodes, took, live = false) {
   const answer = lastOf(".say:not(.think)");
   const inside = live ? all.filter((n) => n.matches(WORK))
     : work < 0 ? [] : all.slice(0, answer > work ? answer : work + 1)
-      .filter((n) => !n.matches(".note:not(.viewed):not(.logline)"));
+      .filter((n) => !n.matches(".answered, .note:not(.viewed):not(.logline)"));
   if (!live && !inside.length) { box?.remove(); return; }   // a reply and nothing else
   if (!box) {
     box = el("details", "turn");
@@ -1769,6 +1771,22 @@ function showEvent(ev) {
         closePaced(view.text);
       }
       break;
+    case "question":
+      closeBlocks();
+      endGroup();
+      view.callNodes = new Set();
+      view.workDescription = "";
+      setState({ ...view.state, question: ev.question });
+      break;
+    case "answer": {
+      if (!view.replaying) setState({ ...view.state, question: null });
+      closeBlocks();
+      endGroup();
+      const pair = el("div", "answered");
+      pair.append(el("div", "", ev.question), el("strong", "", ev.answer));
+      add(pair);
+      break;
+    }
     case "tool_start":
       view.callNodes = new Set();
       closeBlocks();
@@ -2584,6 +2602,8 @@ function setStopping(on) {
 }
 function setState(state) {
   view.state = state;
+  // On reload, wait for the stream's hello before accepting a reply so we see the events it unblocks.
+  if (!state?.question || view.stream?.readyState === EventSource.OPEN) drawQuestion(state?.question);
   if (syncModels() && state) prefetchModels();
   syncWaiting(state);
   queueMicrotask(() => dispatchEvent(new Event("freehand-state")));   // workspace tools follow the current session
@@ -2770,6 +2790,74 @@ function drawModel() {
   // whose plan or key the open conversation uses (or a new one would), beside Settings where it is changed
   drawService(from.service || "");
   chip.hidden = !from.model;
+}
+
+function drawQuestion(question) {
+  const form = $("user-question");
+  if (form.dataset.id === question?.id) return;
+  const focused = form.contains(document.activeElement) || document.activeElement === input;
+  form.hidden = !question;
+  form.replaceChildren();
+  if (!question) {
+    delete form.dataset.id;
+    form.onsubmit = null;
+    if (focused) input.focus();
+    return;
+  }
+  hidePopup();
+  form.dataset.id = question.id;
+  const title = el("div", "raw", question.question);
+  title.id = "question-text";
+  title.setAttribute("role", "status");
+  form.append(title);
+  const field = el("input");
+  field.type = "text";
+  field.placeholder = "Type your own answer";
+  field.setAttribute("aria-label", field.placeholder);
+  const submit = el("button", "btn ink", "Send answer");
+  submit.type = "submit";
+  submit.disabled = true;
+  const cancel = el("button", "quiet", "Stop");
+  cancel.type = "button";
+  cancel.onclick = stop;
+  const choice = () => form.querySelector("input:checked");
+  const answer = () => choice()?.value ?? field.value.trim();
+  for (const option of question.options) {
+    const row = el("label", "raw");
+    const radio = el("input");
+    radio.type = "radio";
+    radio.name = "choice";
+    radio.value = option;
+    radio.onchange = () => { submit.disabled = false; };
+    row.append(radio, el("span", "", option));
+    form.append(row);
+  }
+  field.onclick = field.oninput = () => {
+    const selected = choice();
+    if (selected) selected.checked = false;
+    submit.disabled = !answer();
+  };
+  field.onkeydown = (event) => {
+    if (event.key === "Enter" && !composing(event)) {
+      event.preventDefault();
+      form.requestSubmit(submit);
+    }
+  };
+  const actions = el("div", "answer-actions");
+  actions.append(field, cancel, submit);
+  form.append(actions);
+  form.onsubmit = guard(async (event) => {
+    event.preventDefault();
+    if (submit.disabled || !answer()) return;
+    submit.disabled = true;
+    try {
+      await api(at("answer"), { id: question.id, answer: answer() });
+    } catch (error) {
+      submit.disabled = !answer();
+      throw error;
+    }
+  }, true);
+  if (focused || document.activeElement === document.body) form.querySelector("input").focus();
 }
 
 function hint() {
@@ -6189,7 +6277,7 @@ document.addEventListener("keydown", (event) => {
   const typing = pressable ? event.key !== " " : !takesKeys(active);
   if (!mod && !event.altKey && !dialog.open && !active?.closest(".pop") && typing
       && (event.key.length === 1 || event.keyCode === 229)) {
-    input.focus();                                    // the key itself then lands in the input
+    ($("user-question").querySelector("input[type=text]") || input).focus();
     return;
   }
   if (composing(event)) return;                       // Esc that ends a composition (pinyin, kana) stops nothing
