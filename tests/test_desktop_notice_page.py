@@ -37,6 +37,13 @@ def show(page, **note):
                   "&& getComputedStyle(document.querySelector('.card')).opacity === '1'")
 
 
+def test_japanese_notice_preserves_the_conversation_title(notice):
+    show(notice, lang="ja", title="Settings")
+    assert notice.eval("document.querySelector('.title').textContent") == "Settings"
+    assert notice.eval("document.querySelector('.status').textContent") == "返信が届きました"
+    assert notice.eval("document.querySelector('.when').textContent") == "たった今"
+
+
 def test_a_long_title_is_cut_short_and_the_card_stays_inside_the_window(notice):
     show(notice, title=LONG)
     card = notice.eval("(() => { const r = document.querySelector('.card').getBoundingClientRect(); "

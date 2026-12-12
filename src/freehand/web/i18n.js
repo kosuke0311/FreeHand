@@ -252,12 +252,6 @@
     [/^(\d+) files? changed$/, "$1 个文件有改动"], [/^(\d+) files?$/, "$1 个文件"],
     [/^Show (\d+) more$/, "再显示 $1 个"], [/^(\d+)m$/, "$1 分钟"], [/^(\d+)h$/, "$1 小时"],
   ];
-  const translate = (source) => {
-    const key = source.trim();
-    if (zh[key]) return zh[key];
-    for (const [re, to] of patterns) if (re.test(key)) return key.replace(re, to);
-    return null;
-  };
   Object.assign(zh, { "No conversations yet": "还没有会话", "No sessions yet": "还没有会话", "High": "高",
     "Medium": "中", "Low": "低", "Minimal": "最低", "Max": "最高", "Extra high": "极高" });
   // What a walk through every page in Chinese still found in English: page bodies, tooltips, the pickers.
@@ -515,12 +509,45 @@
     [/^Not written yet\. Write (.+) and the model reads it at the start of every conversation\.$/,
       "尚未创建。写好 $1 后，模型会在每个会话开始时读取。"],
   );
+  const ja = window.freehandJapanese;
+  const locales = { zh: { strings: zh, patterns }, ja };
+  function match(key, rules) {
+    for (const [re, to] of rules) if (re.test(key)) return key.replace(re, to);
+    return null;
+  }
+  function translate(source, locale, control = false) {
+    if (!locale || typeof source !== "string") return source;
+    const key = source.trim();
+    if (!key) return source;
+    if (Object.hasOwn(locale.strings, key)) return locale.strings[key];
+    if (control && locale.controls) return match(key, locale.controls) || match(key, locale.patterns) || source;
+    return match(key, locale.patterns) || source;
+  }
+  window.freehandTranslate = (en, cn) => {
+    const lang = document.documentElement.lang;
+    if (lang === "zh-CN") return cn || en;
+    return lang === "ja" ? translate(en, ja, true) : en;
+  };
   const originals = new WeakMap();
-  let language = "en", scheduled = false;
+  let locale = null, scheduled = false;
+  // A tooltip can change while translated. Only restore the source if our last rendering is still there.
+  function localized(node, key, current) {
+    const entries = originals.get(node);
+    const last = entries?.[key];
+    if (last && last.value === current && last.locale === locale) return current;
+    const source = last && last.value === current ? last.source : current;
+    const value = translate(source, locale);
+    if (locale && source.trim()) {
+      if (!entries) originals.set(node, {});
+      originals.get(node)[key] = { source, value, locale };
+    } else if (last) delete entries[key];
+    return value;
+  }
   // the conversation itself is never translated, only the chrome around it (the welcome page, the folded work's
   // summaries, the footers of replies)
   const excluded = "#log .say,#log .you,#log .step,code,pre,.math,textarea,.file-name,.commit-row,"
-    + ".palette-option,#title,.terminal-screen,.d-body,.diagnostic,.model-status,#next-question-text,.raw";
+    + ".palette-option,#title,.terminal-screen,.d-body,.diagnostic,.model-status,#next-question-text,.raw,"
+    + "#side .row[title]:not([title='']) > .name,#side .proj-head .name";
   const roots = "#side,#head,#drawer,#dialog,dialog,.pop,#findbar,#dock,#notice,#toasts,.termdock,#log .welcome,"
     + "#log details.work > summary,#log .turn > summary,#log .retry-status,#log .transport-warning,"
     + "#log .foot,#log .ctx,#log .tag,#log .chip,#latest";
@@ -531,27 +558,17 @@
       while (walker.nextNode()) {
         const node = walker.currentNode;
         if (node.parentElement?.closest(excluded)) continue;
-        let source = originals.get(node) || node.nodeValue;
-        if (node.nodeValue !== source && node.nodeValue !== translate(source)) source = node.nodeValue;
-        const translated = translate(source);
-        if (!translated) continue;
-        originals.set(node, source);
-        const value = language === "zh" ? translated : source;
+        const value = localized(node, "text", node.nodeValue);
         if (node.nodeValue !== value) node.nodeValue = value;
       }
       for (const node of root.querySelectorAll("[placeholder],[aria-label],[title]")) {
         if (node.closest(excluded)) continue;
         for (const key of ["placeholder", "aria-label", "title"]) {
-          const originalKey = "data-i18n-" + key;
+          if (key === "title" && node.matches("#side .row")) continue;
           const now = node.getAttribute(key);
-          let original = node.getAttribute(originalKey) || now;
-          // set anew by the page since (a tooltip that says what is current): that is the original now
-          if (now !== null && now !== original && now !== translate(original)) original = now;
-          // a tooltip with a key in it ("Hide the sidebar (⌘B)") is found by pattern, as text is
-          const to = original === null ? null : translate(original);
-          if (!to) { if (node.hasAttribute(originalKey)) node.removeAttribute(originalKey); continue; }
-          node.setAttribute(originalKey, original);
-          node.setAttribute(key, language === "zh" ? to : original);
+          if (now === null) continue;
+          const value = localized(node, key, now);
+          if (value !== now) node.setAttribute(key, value);
         }
       }
     }
@@ -561,8 +578,10 @@
   });
   observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   window.freehandLanguage = (value) => {
-    language = value;
-    document.documentElement.lang = value === "zh" ? "zh-CN" : "en";
+    const previous = locale;
+    locale = Object.hasOwn(locales, value) ? locales[value] : null;
+    document.documentElement.lang = value === "zh" ? "zh-CN" : value === "ja" ? "ja" : "en";
+    if (previous !== locale) dispatchEvent(new Event("freehand-language"));
     update();
   };
 })();

@@ -60,6 +60,9 @@ stroke='%239b9ba4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='ro
 }
 select { -webkit-appearance: none; appearance: none; cursor: pointer; background-repeat: no-repeat;
          background-position: right 9px center; background-size: 12px 12px; background-image: var(--chevron); }
+/* Native popup menus can otherwise composite a translucent fill over the system's white background. */
+select option, select optgroup { background-color: var(--raised); color: var(--ink); }
+select option:disabled { color: var(--muted); }
 select:focus-visible { outline: none; border-color: var(--muted); box-shadow: var(--ring); }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -1224,6 +1227,10 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; a
               linear-gradient(-45deg, transparent 44%, currentColor 44% 56%, transparent 56%); }
 input[type="search"]::-webkit-search-cancel-button:hover { color: var(--ink); }
 :root:lang(zh-CN) #head h1.archived::after { content: "已归档"; }
+:root:lang(ja) { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI",
+                        Meiryo, "Noto Sans JP", sans-serif;
+                 --serif: Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
+:root:lang(ja) #head h1.archived::after { content: "アーカイブ済み"; }
 /* "New session" is where you are only while no session is open; otherwise it is one more place to go */
 .new { background: none; color: var(--soft); }
 .new[aria-current="page"] { background: var(--press); color: var(--ink); }
@@ -1340,9 +1347,10 @@ dialog.settings .appearance-row > span { flex: 1; font-weight: 500; }
 
 /* controls in a row: pills of one height */
 dialog.settings select { height: var(--set-h); min-width: 160px; max-width: 280px; padding: 0 34px 0 12px;
-  border: 0; border-radius: 10px; background-color: var(--fill); background-position: right 14px center;
+  border: 0; border-radius: 10px; background-color: color-mix(in srgb, var(--ink) 5%, var(--set-card));
+  background-position: right 14px center;
   color: var(--ink); font-size: 13.5px; flex: none; cursor: pointer; transition: background-color .12s ease; }
-dialog.settings select:hover { background-color: var(--fill-strong); }
+dialog.settings select:hover { background-color: color-mix(in srgb, var(--ink) 9%, var(--set-card)); }
 dialog.settings :is(input[type="text"], input[type="number"], input[type="password"], input[type="url"]) {
   width: 280px; max-width: 100%; height: var(--set-h); margin: 0; padding: 0 12px; flex: none;
   border: 1px solid transparent; border-radius: 10px; background: var(--fill); color: var(--ink); font-size: 13.5px;

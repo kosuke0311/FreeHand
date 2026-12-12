@@ -2,8 +2,7 @@
 // These are the person's actions: none runs a model or adds a tool to its context.
 (() => {
   const T = window.FreehandTerminal;
-  const zh = () => document.documentElement.lang === "zh-CN";
-  const tr = (en, cn) => (zh() && cn ? cn : en);
+  const tr = window.freehandTranslate;
   let summary = null, summaryFor = "", summaryReq = 0, scripts = [], scriptsFor = "";
   let scriptsRevision = 0;
 
@@ -439,10 +438,9 @@
     ["preview", "Preview", "预览"]];
   // in the panel's header, in its title's place: the tab says what the panel shows
   const tabs = el("nav", "drawer-tabs");
-  tabs.setAttribute("aria-label", tr("Side panel", "侧边面板"));
   $("drawer-title").before(tabs);
   // a file opened from the list (or a link) goes back to the list, as a folder does in Finder
-  const back = button("icon drawer-back", tr("Files", "文件"), icon("back"));
+  const back = button("icon drawer-back", "", icon("back"));
   back.hidden = true;
   back.addEventListener("click", () => openPanel("files"));
   tabs.before(back);
@@ -486,17 +484,15 @@
   const dock = el("section", "termdock");
   dock.id = "termdock";
   dock.hidden = true;
-  dock.setAttribute("aria-label", tr("Terminal", "终端"));
   const grip = el("div", "term-grip");
   const bar = el("div", "term-bar"), termTabs = el("div", "term-tabs");
-  const add = button("icon", tr("New terminal", "新建终端"), icon("plus"));
-  const interrupt = button("quiet", tr("Send Ctrl-C", "发送 Ctrl-C"), "^C");
-  const clear = button("quiet", tr("Clear the screen", "清屏"), tr("Clear", "清屏"));
-  const hide = button("icon", tr("Hide the terminal", "隐藏终端"), icon("down"));
+  const add = button("icon", "", icon("plus"));
+  const interrupt = button("quiet", "", "^C");
+  const clear = button("quiet", "", "");
+  const hide = button("icon", "", icon("down"));
   bar.append(termTabs, add, el("span", "grow"), interrupt, clear, hide);
   const screenNode = el("div", "terminal-screen");
   const keys = el("textarea", "term-input");
-  keys.setAttribute("aria-label", tr("Terminal input", "终端输入"));
   keys.autocapitalize = "off"; keys.spellcheck = false; keys.setAttribute("autocorrect", "off");
   const status = el("div", "term-status");
   dock.append(grip, bar, screenNode, keys, status);
@@ -722,5 +718,24 @@
   });
   addEventListener("focus", () => soon(100));
   window.freehandPanels = { drawTabs, openPanel, togglePanel, terminal, refresh, summary: () => summary };
-  drawAll();
+  // These controls live as long as the window, even when the terminal is hidden.
+  function localize() {
+    tabs.setAttribute("aria-label", tr("Side panel", "侧边面板"));
+    dock.setAttribute("aria-label", tr("Terminal", "终端"));
+    keys.setAttribute("aria-label", tr("Terminal input", "终端输入"));
+    clear.textContent = tr("Clear", "清屏");
+    for (const [control, label] of [[back, tr("Files", "文件")], [add, tr("New terminal", "新建终端")],
+      [interrupt, tr("Send Ctrl-C", "发送 Ctrl-C")], [clear, tr("Clear the screen", "清屏")],
+      [hide, tr("Hide the terminal", "隐藏终端")]]) {
+      control.title = label;
+      control.setAttribute("aria-label", label);
+    }
+    for (const [key, en, cn] of TABS) {
+      const tab = tabs.querySelector(`[data-panel="${key}"]`);
+      if (tab) tab.textContent = tr(en, cn);
+    }
+    drawAll();
+  }
+  addEventListener("freehand-language", localize);
+  localize();
 })();
