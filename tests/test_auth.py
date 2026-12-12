@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import stat
 import urllib.parse
 import urllib.request
@@ -166,3 +167,22 @@ def test_a_chatgpt_sign_in_is_never_sent_to_another_address_or_over_a_named_key(
     assert not agent_mod.plan_signs({**resp, "auth": "api_key"})
     assert agent_mod.plan_signs({**resp, "auth": "chatgpt", "api_base": "http://127.0.0.1:1/v1"})   # asked for
     assert not agent_mod.plan_signs({"provider": "anthropic", "auth": "auto"})
+
+
+def test_home_creates_the_directory_and_reuses_it(isolated_home):
+    assert auth.home() == isolated_home and isolated_home.is_dir()
+    assert auth.home() == isolated_home
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX permission bits")
+def test_the_home_is_private_to_its_owner_even_if_an_older_version_left_it_open(tmp_path, monkeypatch):
+    fresh = tmp_path / "fresh"
+    monkeypatch.setenv("FREEHAND_HOME", str(fresh))
+    assert auth.home() == fresh
+    assert stat.S_IMODE(fresh.stat().st_mode) == 0o700
+    old = tmp_path / "old"
+    old.mkdir(mode=0o755)
+    old.chmod(0o755)
+    monkeypatch.setenv("FREEHAND_HOME", str(old))
+    auth.home()
+    assert stat.S_IMODE(old.stat().st_mode) == 0o700

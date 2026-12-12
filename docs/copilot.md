@@ -30,15 +30,22 @@ freehand login copilot --default
 First use downloads the SDK's pinned native runtime. To download it ahead of time, run
 `uv run --extra copilot python -m copilot download-runtime --in-process` from this checkout.
 
-The login command shows a GitHub verification URL and a one-time device code. Authorize the sign-in in your browser;
-`--no-browser` prints the URL without opening it. `--default` changes the connection for **new** conversations only.
-Without that flag, select it with `--provider copilot`. The default model is Copilot's `auto`; `--model MODEL_ID`
+On macOS and Linux, the login command asks before saving the GitHub sign-in in a file under
+`$FREEHAND_HOME/copilot-sdk`. Pass `--allow-plaintext` to agree in advance. This flag is required for a
+non-interactive login on these platforms. Windows desktop uses Credential Manager.
+
+The command shows a GitHub verification URL and a one-time device code. Authorize the sign-in in your browser.
+Use `--no-browser` to print the URL without opening it.
+
+`--default` changes the connection for **new** conversations only. Without that flag, select it with
+`--provider copilot`. The default model is Copilot's `auto`; `--model MODEL_ID`
 selects a specific model from `freehand models --provider copilot`.
 Reasoning effort is sent only to models whose Copilot capabilities support it; Auto uses its own routing defaults.
 
 In the terminal, `/login` also offers GitHub Copilot. In the browser or desktop interface, open **Models → Add
-connection → GitHub Copilot**. The device code stays visible until sign-in finishes. The backend running that
-interface must have the optional SDK installed; installing it into a different Python environment is not enough.
+connection → GitHub Copilot**. On macOS and Linux, both interfaces ask the same storage question before showing a
+device code. The code stays visible until sign-in finishes. The backend running that interface must have the optional
+SDK installed in its own Python environment.
 
 The Windows desktop installer includes the SDK. After authorizing in your browser, return to Freehand.
 If Copilot offers multiple accounts, select the login and host you want to use. Windows sign-in uses
@@ -50,9 +57,13 @@ contain both this version of Freehand and the pinned Copilot SDK.
 
 ## Credentials and usage
 
-- The official runtime performs OAuth and manages credentials, using its secure-storage support. Its state directory
-  is `$FREEHAND_HOME/copilot-sdk` (normally `~/.freehand/copilot-sdk`). Freehand does not extract OAuth or Copilot
-  access tokens, put them in `auth.json`, or include them in model request traces.
+- The official runtime performs OAuth and manages credentials. Its state directory is `$FREEHAND_HOME/copilot-sdk`
+  (normally `~/.freehand/copilot-sdk`). Freehand does not extract OAuth or Copilot access tokens, put them in
+  `auth.json`, or include them in model request traces.
+- On macOS and Linux, Freehand starts the SDK in isolated mode, which disables the system keychain. The runtime
+  keeps a device-code sign-in in the state directory only after you agree. If you decline, nothing is saved.
+  On Windows, Freehand uses Credential Manager and refuses plaintext storage even if you pass `--allow-plaintext`.
+  A supported environment token (below) needs no stored sign-in.
 - `copilot-status.json` contains only the last observed login name and an authenticated flag for the UI. The runtime
   checks the actual credentials when used; a cached flag is not an entitlement or quota check.
 - The SDK also supports `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, and `GITHUB_TOKEN`, with the SDK's authentication priority.
@@ -104,6 +115,9 @@ Download the runtime **before** the test; set the variable to its version-specif
 FREEHAND_TEST_COPILOT_RUNTIME=/path/to/copilot-sdk/cli/1.0.119 \
   uv run --extra copilot pytest -q tests/test_copilot_sdk_contract.py
 ```
+
+The same file checks, without the runtime, that the pinned SDK still has the device-code sign-in API the adapter
+uses. That API is not part of the SDK's public interface, so run this file whenever the pin changes.
 
 This does not validate your subscription's access or complete a real OAuth sign-in. After authorizing your own
 account, `freehand check --provider copilot --model MODEL_ID` is an explicit live check and consumes Copilot usage.

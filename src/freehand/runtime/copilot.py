@@ -19,6 +19,7 @@ except ImportError:
     import auth
 
 IDLE_SECONDS = 60
+FILE_SIGN_IN = sys.platform != "win32"
 INSTALL = 'Install Copilot support with Python 3.11+: uv tool install --python 3.12 "freehand-ai[copilot]".'
 
 
@@ -53,6 +54,16 @@ def remember(status: dict[str, Any]) -> None:
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def storage() -> Any:
+    """Where the official runtime keeps a device-code sign-in when its keychain is off."""
+    return auth.home() / "copilot-sdk"
+
+
+def storage_notice() -> str:
+    return ("Freehand runs the official Copilot runtime with its system keychain turned off, so your GitHub sign-in "
+            f"is kept in a file under {storage()} instead of the keychain.")
 
 
 def ready() -> bool:
@@ -200,10 +211,10 @@ class Bridge:
 
 
 def invoke(operation: str, *, notify: Callable[[dict[str, Any]], Any] | None = None,
-           timeout: float = 300) -> Any:
+           timeout: float = 300, data: dict[str, Any] | None = None) -> Any:
     bridge = Bridge()
     try:
-        result = bridge.request(operation, notify=notify, timeout=timeout)
+        result = bridge.request(operation, data, notify=notify, timeout=timeout)
         if operation in ("login", "status", "logout"):
             remember(result)
         return result
