@@ -63,6 +63,7 @@ def review_screenshots(page, name):
     try:
         for variant in ("light", "dark"):
             page.eval(f"applyTheme({json.dumps(variant)})")
+            page.wait_for("""!document.querySelector('[data-diagram][aria-busy="true"]')""")
             page.eval("Promise.all(document.getAnimations().filter(a => a.playState === 'running' "
                       "&& Number.isFinite(a.effect?.getComputedTiming().endTime))"
                       ".map(a => a.finished.catch(() => {}))).then(() => true)")

@@ -1,6 +1,12 @@
 // Japanese UI strings use English keys so upstream additions can fall back to English independently.
 window.freehandJapanese = {
   strings: {
+    "Diagram": "図",
+    "Rendering diagram…": "図を描画中…",
+    "Enlarge diagram": "図を拡大",
+    "Save as SVG": "SVG で保存",
+    "Save as PNG": "PNG で保存",
+    "Could not render Mermaid. Check the source.": "図を描画できませんでした。Mermaid の記述を確認してください。",
     "Waiting for your answer": "回答を待っています",
     "Type your own answer": "自由に回答を入力",
     "Send answer": "回答を送信",

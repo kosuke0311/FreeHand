@@ -323,8 +323,9 @@ function highlight(code, lang) {
   return out.join("");
 }
 
-function codeBlock(code, lang) {
-  return `<div class="code"><div class="code-bar"><span>${esc(lang || "")}</span>`
+function codeBlock(code, lang, closedFence = false) {
+  const diagram = closedFence && /^mermaid$/i.test(lang) ? " data-diagram" : "";
+  return `<div class="code"${diagram}><div class="code-bar"><span>${esc(lang || "")}</span>`
     + `<span class="code-tools"><button type="button" data-wrap title="Wrap lines" aria-label="Wrap lines"`
     + ` aria-pressed="false">${glyph("wrap")}</button><button type="button" data-copy title="Copy code"`
     + ` aria-label="Copy code">${glyph("copy")}</button></span></div>`
@@ -886,7 +887,7 @@ function markdown(source) {
       flush();
       const body = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith(fence[1]); i++) body.push(lines[i]);
-      out.push(codeBlock(body.join("\n"), fence[2]));
+      out.push(codeBlock(body.join("\n"), fence[2], i < lines.length));
     } else if (display && display.html) {
       flush();
       out.push(display.html);
@@ -930,7 +931,7 @@ function markdown(source) {
             for (i++; i < lines.length && !lines[i].trim().startsWith(inner[2]); i++) {
               body.push(lines[i].startsWith(inner[1]) ? lines[i].slice(inner[1].length) : lines[i].trimStart());
             }
-            html += codeBlock(body.join("\n"), inner[3]);
+            html += codeBlock(body.join("\n"), inner[3], i < lines.length);
             continue;
           }
           const shown = displayMath(i);               // display math in an item, indented with it

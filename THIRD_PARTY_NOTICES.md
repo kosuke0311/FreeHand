@@ -1,7 +1,15 @@
 # Third-Party Notices
 
 This repository incorporates or derives from the following third-party open-source works, whose licenses and notices
-are reproduced below. Runtime dependencies installed separately via PyPI or npm are governed by their own licenses.
+are reproduced below or in the linked license files. Dependencies installed separately retain their own licenses.
+
+## Mermaid 12.4.1
+
+The browser and desktop use [Mermaid](https://github.com/mermaid-js/mermaid) for offline diagram rendering.
+The [MIT license](src/freehand/web/mermaid.LICENSE) is included with the compressed browser bundle.
+The upstream bundle retains its embedded third-party notices. To refresh the bundle, run
+`npm pack mermaid@12.4.1 --ignore-scripts` in a temporary directory, then run `scripts/vendor-mermaid.py`
+with Python from that directory. The script verifies the published tarball before copying the assets.
 
 ---
 

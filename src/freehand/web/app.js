@@ -1,4 +1,4 @@
-// The page of `freehand web` and of the desktop app. No dependencies: it talks to server.py with fetch and one
+// The page of `freehand web` and of the desktop app. It talks to server.py with fetch and one
 // EventSource per open session, and draws what control.py reports. md.js turns text into markup.
 "use strict";
 
@@ -16,6 +16,7 @@ const ICONS = {
   plus: "M12 5v14M5 12h14", search: "M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM20 20l-4.4-4.4",
   chev: "M9 6l6 6-6 6", down: "M7 10l5 5 5-5", up: "M7 14l5-5 5 5", back: "M15 6l-6 6 6 6",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  expand: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
   phone: "M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3z"
     + "M11 18h2",
   monitor: "M4 5h16v11H4zM9 20h6M12 16v4",
@@ -1377,7 +1378,8 @@ function showPictures(pictures, at) {
     const pointers = new Map();
     // The picture follows the finger toward a neighbour; past either end there is none, so it only gives a little.
     const pull = () => !swipe ? 0 : pictures[at - Math.sign(swipe.dx)] ? swipe.dx : swipe.dx / 3;
-    const fitScale = () => Math.min(1, stage.clientWidth / img.naturalWidth, stage.clientHeight / img.naturalHeight);
+    const fitScale = () => Math.min(pictures[at].vector ? 2 : 1, stage.clientWidth / img.naturalWidth,
+                                    stage.clientHeight / img.naturalHeight);
     const minScale = () => Math.min(.05, fitScale());
     const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
     const paint = () => {
@@ -2050,6 +2052,9 @@ function renderMarkdown(node, text) {
     const previous = old[i];
     if (!previous) return;
     const code = previous.querySelector("code"), next = block.querySelector("code");
+    // Keep an unchanged diagram and its chosen view through streaming, never reuse it for a different fence.
+    if (previous.dataset.diagram !== block.dataset.diagram
+        || (block.hasAttribute("data-diagram") && code.textContent !== next.textContent)) return;
     if (code.innerHTML !== next.innerHTML) code.innerHTML = next.innerHTML;
     previous.querySelector(".code-bar > span").textContent = block.querySelector(".code-bar > span").textContent;
     block.replaceWith(previous);
@@ -2075,6 +2080,7 @@ function renderMarkdown(node, text) {
   if (foot) node.append(foot);
   if (focus?.isConnected) focus.focus({ preventScroll: true });
   bindReplyImages(node);
+  bindDiagrams(node);
 }
 
 // Keep a character at the same screen height when wrapping changes, not merely the old scrollTop in pixels.
@@ -2316,6 +2322,7 @@ function drawFilePreview() {
       if (md && !tab.source) {
         body.innerHTML = markdown(tab.data.text);
         bindReplyImages(body);
+        bindDiagrams(body);
       } else body.innerHTML = codeBlock(tab.data.text, tab.data.name.split(".").pop());
       panel.append(el("p", "lede", `Read only · ${fileSize(tab.data.size)}`), body);
     }

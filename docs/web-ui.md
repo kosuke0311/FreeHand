@@ -31,6 +31,10 @@ add model tools, change messages, or introduce automatic agent workflows.
   The API retains the session working-directory, session-directory and temporary-directory boundaries.
 - Each fenced code block has independent wrap and copy controls. Wrapping does not alter what is copied or sent.
   Copy feedback appears on the clicked control, including message copy buttons.
+- A closed `mermaid` code fence in a reply or Markdown preview opens as a diagram. Click the diagram to zoom and
+  pan, choose **Source** to read or copy the original text, or save the current theme with **SVG** or **PNG**.
+  Rendering runs locally in an isolated frame. External images and interactive links are disabled. If the
+  diagram cannot be rendered, the source stays visible.
 
 ## Navigation and panels
 

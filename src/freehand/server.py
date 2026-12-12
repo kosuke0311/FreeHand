@@ -49,6 +49,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 # was started with, so an update on disk does not pair a new page with the old API until the server restarts
 STATIC = {"/" + ("" if p.name == "index.html" else p.name): (p.read_bytes(), TYPES[p.suffix])
           for p in sorted(WEB.iterdir()) if p.suffix in TYPES}
+STATIC["/mermaid.min.js"] = ((WEB / "mermaid.min.js.gz").read_bytes(), TYPES[".js"])
+
+
 def themed(page: bytes) -> bytes:
     """The page with the chosen theme already on it: the opening animation and the first paint come before the
     script that asks for the settings, and would otherwise be in the system's colours."""
@@ -878,6 +881,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(403, b"This link is not valid for the running server.\n", "text/plain; charset=utf-8")
                     return
             data, kind = STATIC[url.path]
+            if url.path == "/mermaid.min.js":
+                self.reply(200, data, kind, {"Content-Encoding": "gzip"})
+                return
+            if url.path == "/diagram.html":
+                # Mermaid measures labels with inline styles. Only its isolated, offline frame needs this policy.
+                self.reply(200, data, kind, {
+                    "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'self'; "
+                                               "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; "
+                                               "frame-ancestors 'self'"})
+                return
             if url.path == "/":
                 data = themed(data)
             self.reply(200, data, kind, {
