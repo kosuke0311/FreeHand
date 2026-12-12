@@ -6,6 +6,7 @@ import json
 import os
 import time
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -66,6 +67,28 @@ def test_an_idle_background_server_ends_and_says_so(tmp_path, monkeypatch):
         time.sleep(0.2)
     assert daemon.read_state() is None and daemon.ping(state) is None
     assert json.loads(json.dumps(state))["pid"]
+
+
+def test_short_idle_period_waits_for_the_last_session_stream(tmp_path, monkeypatch):
+    monkeypatch.setenv("FREEHAND_WEB_IDLE_S", "2")
+    daemon.ensure(tmp_path)
+    state = daemon.read_state()
+    try:
+        sid = daemon._call(state, "/api/sessions", {"project": None})["id"]
+        base = state["url"].split("/?", 1)[0]
+        request = urllib.request.Request(f"{base}/api/sessions/{sid}/events",
+                                         headers={"Authorization": f"Bearer {state['token']}"})
+        with urllib.request.urlopen(request, timeout=5) as stream:
+            assert stream.status == 200
+            time.sleep(3)
+            assert daemon.read_state() is not None, "an open session must keep the service alive"
+        end = time.monotonic() + 8
+        while time.monotonic() < end and daemon.read_state() is not None:
+            time.sleep(0.1)
+        assert daemon.read_state() is None, "the last closed stream should release the service promptly"
+    finally:
+        if daemon.read_state() is not None:
+            stop(state)
 
 
 def test_ping_treats_an_incomplete_response_as_unavailable(monkeypatch):

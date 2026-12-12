@@ -77,7 +77,7 @@ async function check() {
 
   const main = fs.readFileSync(path.join(__dirname, "..", "desktop", "main.js"), "utf8");
   const accessible = new Set(["/repo/.venv/bin/freehand", "/resources/freehand/freehand", "/installed/freehand"]);
-  const context = vm.createContext({ __dirname: "/repo/desktop", path, os, app: { isPackaged: false },
+  const context = vm.createContext({ __dirname: "/repo/desktop", path: path.posix, os, app: { isPackaged: false },
     process: { env: { PATH: "/installed" }, platform: "darwin", resourcesPath: "/resources" },
     fs: { constants: { X_OK: 1 }, accessSync(file) { if (!accessible.has(file)) throw new Error("missing"); } },
     readState: () => ({}),

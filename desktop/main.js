@@ -16,6 +16,9 @@ const ICON = path.join(__dirname, "build", "icon.png");
 const DOCK_ICON = path.join(__dirname, "build", "icon-mac.png");
 const DEVELOPMENT = !app.isPackaged || Boolean(require("./package.json").freehandDevelopment);
 const SMOKE = process.env.FREEHAND_DESKTOP_SMOKE === "1" || process.argv?.includes("--smoke");
+// Only a service started by the Windows app gets the shorter grace period. A reused service keeps its own policy.
+const WINDOWS_IDLE_S = process.platform === "win32" ? Number(process.env.FREEHAND_WEB_IDLE_S || 8) : 0;
+const HEARTBEAT_MS = WINDOWS_IDLE_S > 0 ? Math.min(60_000, WINDOWS_IDLE_S * 1000 / 4) : 60_000;
 const recovery = require("./recovery");
 const { createNotices } = require("./notice");
 const INSTALL = process.platform === "win32" ? "uv sync (in the FreeHand checkout)"
@@ -94,8 +97,9 @@ const rememberFolder = (folder) => { if (folder === null || isFolder(folder)) re
 function startServer(bin) {
   return new Promise((resolve, reject) => {
     let out = "", err = "";
+    const env = WINDOWS_IDLE_S ? { ...process.env, FREEHAND_WEB_IDLE_S: String(WINDOWS_IDLE_S) } : process.env;
     const run = spawn(bin, ["web", "--background"],
-      { cwd: lastFolder(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      { cwd: lastFolder(), env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => { run.kill();
       reject(new Error("Local service startup timed out (45 seconds).")); }, 45000);
     run.on("error", (error) => { clearTimeout(timer); reject(error); });
@@ -134,7 +138,7 @@ function keepServer(bin) {
       } catch {
         misses += 1;
       }
-      if (replace || misses >= 2) {
+      if (win && (replace || misses >= 2)) {
         misses = 0;
         try {
           await restartService(false, bin);
@@ -143,7 +147,7 @@ function keepServer(bin) {
         }
       }
     } finally { checking = false; }
-  }, 60_000);
+  }, HEARTBEAT_MS);
 }
 
 function showServiceUpdate() {

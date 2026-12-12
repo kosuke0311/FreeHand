@@ -22,7 +22,7 @@ from typing import Any
 
 from freehand.runtime import auth
 
-# a server with nothing running and no page open this long ends (FREEHAND_WEB_IDLE_S: for tests)
+# The Windows app requests a shorter grace period and keeps the service alive while its window is open.
 IDLE_S = float(os.environ.get("FREEHAND_WEB_IDLE_S") or 600)
 START_TIMEOUT_S = 45.0
 
@@ -133,6 +133,8 @@ def serve(cwd: Path) -> int:
     """Run as the background server: say where in web.json (readable by this account only), end when idle."""
     from freehand import __version__, server
     httpd, hub = server.make_server(cwd, 0)
+    # Detect a closed session stream before the idle timeout, even when the model is silent.
+    hub.stream_ping_s = min(server.PING_S, IDLE_S / 4)
     build = build_id()
     hub.build = build
     state = {"url": server.address(httpd, hub), "token": hub.token, "pid": os.getpid(), "build": build,

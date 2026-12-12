@@ -246,6 +246,7 @@ class Hub:
         self.signin: dict[str, Any] = {}             # the ChatGPT sign-in under way, if any: its address, how it ended
         self.build = ""                              # set by a background server (daemon.py), for its client
         self.active = time.time()                    # the last request: a background server ends once idle
+        self.stream_ping_s = PING_S
         self.workbench = workbench.Workbench(self)
         self.html_previews = HTMLPreviews()
         self.on_shutdown: Any = None                 # a background server: how /api/shutdown stops it
@@ -1089,7 +1090,7 @@ class Handler(BaseHTTPRequestHandler):
                     event: dict[str, Any] | None = pending.pop(0)
                 else:
                     try:
-                        event = inbox.get(timeout=PING_S)
+                        event = inbox.get(timeout=self.hub.stream_ping_s)
                     except queue.Empty:
                         event = None
                 if event:

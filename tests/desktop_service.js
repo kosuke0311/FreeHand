@@ -14,7 +14,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function harness(first) {
+function harness(first, platform = "darwin", env = {}) {
   const h = { outputs: [first], starts: [], loads: [], notices: [], events: [], pings: 0,
     health: { busy: true }, recovery: {}, saved: {}, flush: async () => true };
   const renderer = vm.createContext({
@@ -49,9 +49,9 @@ function harness(first) {
     isDestroyed() { return false; }
   }
   const context = vm.createContext({
-    __dirname: root, URL, AbortSignal, process: { env: { FREEHAND_BIN: "/fake/freehand" }, platform: "darwin" },
+    __dirname: root, URL, AbortSignal, process: { env: { FREEHAND_BIN: "/fake/freehand", ...env }, platform },
     setTimeout() { return 1; }, clearTimeout() {},
-    setInterval(fn, ms) { assert.equal(ms, 60_000); h.tick = fn; },
+    setInterval(fn, ms) { h.interval = ms; h.tick = fn; },
     async fetch(url, options) {
       const route = new URL(url).pathname;
       if (route === "/api/ping") {
@@ -71,7 +71,7 @@ function harness(first) {
         BrowserWindow: FakeWindow, ipcMain: { on() {}, handle() {} },
       };
       if (name === "node:fs") return { readFileSync(file) {
-        assert.equal(file, "/unused/state.json");
+        assert.equal(file, path.join("/unused", "state.json"));
         return JSON.stringify({ session: "#session/s1" });
       } };
       if (name === "node:os") return { homedir: () => "/home" };
@@ -85,6 +85,7 @@ function harness(first) {
         assert.equal(bin, "/fake/freehand");
         assert.deepEqual(Array.from(args), ["web", "--background"]);
         assert.equal(options.cwd, "/home");
+        h.idle = options.env.FREEHAND_WEB_IDLE_S;
         assert.ok(h.outputs.length, "unexpected attempt to start a service");
         const answer = h.outputs.shift();
         h.starts.push(answer);
@@ -95,10 +96,10 @@ function harness(first) {
         queueMicrotask(() => {
           if (answer instanceof Error) {
             child.stderr.emit("data", answer.message);
-            child.emit("exit", 1);
+            child.emit("close", 1);
           } else {
             child.stdout.emit("data", JSON.stringify(answer) + "\n");
-            child.emit("exit", 0);
+            child.emit("close", 0);
           }
         });
         return child;
@@ -116,9 +117,39 @@ function harness(first) {
 }
 
 async function check() {
+  {
+    const h = harness({ url: NEW }, "win32");
+    await h.launch();
+    assert.equal(h.idle, "8");
+    assert.equal(h.interval, 2000);
+    await h.tick();
+    h.close();
+    await h.tick();
+    assert.equal(h.pings, 1, "the last window releases the service without forcing a busy server to stop");
+  }
+  {
+    const h = harness({ url: OLD, stale: true }, "win32");
+    await h.launch();
+    h.outputs.push({ url: NEW });
+    h.health = { busy: false };
+    h.pingGate = deferred();
+    const pending = h.tick();
+    h.close();
+    h.pingGate.resolve();
+    await pending;
+    assert.equal(h.starts.length, 1, "a delayed heartbeat must not restart a service after close");
+  }
+  {
+    const h = harness({ url: NEW }, "win32", { FREEHAND_WEB_IDLE_S: "180" });
+    await h.launch();
+    assert.equal(h.idle, "180");
+    assert.equal(h.interval, 45_000);
+  }
   for (const stale of [false, undefined]) {
     const h = harness({ url: NEW, stale });
     await h.launch();
+    assert.equal(h.idle, undefined);
+    assert.equal(h.interval, 60_000);
     h.health = { busy: false };
     await h.tick();
     assert.equal(h.starts.length, 1, "a current service is not restarted; older CLIs may omit stale");
