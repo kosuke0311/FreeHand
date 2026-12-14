@@ -53,7 +53,7 @@ def test_japanese_chrome_leaves_content_untouched(page):
     page.eval("void openSettings('defaults')")
     page.wait_for("document.querySelector('#dialog .pane')?.textContent.includes('進捗')")
     page.eval("dialog.close(); view.models = ['alpha']; prefetchModels = async () => {}; pickModelAndEffort()")
-    page.wait_for("document.querySelector('.pop.models input')?.placeholder === 'モデルを検索'")
+    page.wait_for("document.querySelector('.pop.models input')?.placeholder === 'モデル、接続先、提供元を検索'")
     page.wait_for("document.querySelector('.model-list .star')?.title.startsWith('お気に入りに追加')")
 
 
