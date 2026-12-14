@@ -838,7 +838,33 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        if os.name == "nt" and self.close_connection:
+            self._finish_windows_reply(body)
+        else:
+            self.wfile.write(body)
+
+    def _finish_windows_reply(self, body: bytes) -> None:
+        # Large final writes can stall at the first 64 KiB on Windows loopback. Let the reader run between chunks.
+        data = memoryview(body)
+        chunk = 32 * 1024
+        for offset in range(0, len(data), chunk):
+            if offset:
+                time.sleep(0.001)
+            self.wfile.write(data[offset:offset + chunk])
+
+        # Closing immediately can reset a Windows client before it reads the reply. Rejected POSTs may still
+        # have unread bytes, so bound both the drain and the wait for peer EOF.
+        deadline = time.monotonic() + 0.25
+        try:
+            for _ in range(8):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self.connection.settimeout(remaining)
+                if not self.connection.recv(8192):
+                    break
+        except OSError:
+            pass
 
     def json(self, payload: Any, status: int = 200) -> None:
         self.reply(status, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")

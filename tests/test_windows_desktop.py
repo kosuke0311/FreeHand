@@ -7,13 +7,34 @@ from pathlib import Path
 
 import pytest
 
-from freehand import daemon, gitflow, session
+from freehand import daemon, gitflow, server, session
 from freehand.runtime import filelock, shellprocess
 from freehand.terminals import Terminal
 from repl_driver import wait_until
 
 
 native_windows = pytest.mark.skipif(os.name != "nt", reason="requires native Windows and Git for Windows")
+
+
+@native_windows
+def test_short_lived_connections_deliver_the_last_reply(tmp_path):
+    from test_server import Client
+
+    client = Client(tmp_path)
+    try:
+        state = {"url": client.base, "token": client.hub.token}
+        # A single request often succeeds even when shutdown races the reader.
+        for width in range(250, 282):
+            assert daemon._call(state, "/api/ping")["version"]
+            status, reply = client.request("/api/workbench/state", {"changes": {"freehand.sideWidth": str(width)}})
+            assert status == 200 and reply == {"ok": True}
+            # An early rejection leaves a body in flight when the server sends its last response.
+            status, reply = client.request("/api/workbench/state", {"padding": "x" * 16384}, token=False)
+            assert status == 403 and reply["code"] == "forbidden"
+        for _ in range(8):
+            assert client.raw("/app.js")[1] == server.STATIC["/app.js"][0]
+    finally:
+        client.close()
 
 
 @native_windows

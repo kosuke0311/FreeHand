@@ -51,6 +51,9 @@ def _image_file(raw: str, cwd: Path, *, shell_escaped: bool) -> Path | None:
     path = existing(raw, cwd)
     if path is not None:
         return path
+    if sys.platform == "win32" and shell_escaped:
+        # A dragged path can escape spaces while still using backslashes as directory separators.
+        return existing(raw.replace("\\ ", " "), cwd) if "\\ " in raw else None
     if PureWindowsPath(raw).is_absolute():
         # Terminal can paste Windows paths into WSL unchanged; wslpath knows the actual drive and UNC mounts.
         if sys.platform != "linux":

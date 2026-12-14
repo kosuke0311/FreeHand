@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -11,6 +13,32 @@ from freehand.runtime import auth
 import test_workbench as wb
 
 client = wb.client
+
+
+def assert_private_file(path):
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o777 == 0o600
+        return
+    # Windows mode bits only reflect the read-only flag. Check the owner and inherited grants as well.
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = """
+        $ErrorActionPreference = 'Stop'
+        $acl = [IO.File]::GetAccessControl($env:TEST_PRIVATE_FILE)
+        $sid = [System.Security.Principal.SecurityIdentifier]
+        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+        if (-not $acl.GetOwner($sid).Equals($me)) { throw 'Unexpected file owner' }
+        # Current user, Owner Rights, Local System and local administrators.
+        $allowed = @($me.Value, 'S-1-3-4', 'S-1-5-18', 'S-1-5-32-544')
+        $rules = @($acl.GetAccessRules($true, $true, $sid))
+        if (-not $rules.Count) { throw 'Missing access rules' }
+        foreach ($rule in $rules) {
+            if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin $allowed) {
+                throw 'Unexpected access grant'
+            }
+        }
+    """
+    subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", script], check=True, timeout=15,
+                   env={**os.environ, "TEST_PRIVATE_FILE": str(path)})
 
 
 def post(client, **data):
@@ -56,7 +84,7 @@ def test_same_model_in_two_connections_is_not_ambiguous(client):
     assert rows[a]["config"]["api_key_env"] != rows[b]["config"]["api_key_env"]
     assert rows[a]["credential"]["source"] == "saved"
     assert "fake-a" not in json.dumps(rows) and "fake-b" not in session.settings_path().read_text()
-    assert (auth.home() / "auth.json").stat().st_mode & 0o777 == 0o600
+    assert_private_file(auth.home() / "auth.json")
     for cid, host in [(a, "a"), (b, "b"), (a, "a")]:
         assert post(client, operation="activate", id=cid)[0] == 200
         cfg = session.new_config(client.hub.cwd, interactive=True)

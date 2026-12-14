@@ -1,8 +1,10 @@
 """@file completion, image paths in messages, and !command."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 from prompt_toolkit.document import Document
@@ -86,7 +88,8 @@ def wsl_image(tmp_path, monkeypatch):
         calls.append(args[3])
         return subprocess.CompletedProcess(args, 0, str(path) + "\n", "")
 
-    monkeypatch.setattr(inputs.sys, "platform", "linux")
+    # Changing sys.platform globally makes prompt_toolkit load the POSIX terminal driver on Windows.
+    monkeypatch.setattr(inputs, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(inputs.subprocess, "run", convert)
     return path, calls
 
@@ -152,7 +155,7 @@ def test_unavailable_windows_images_do_not_crash_or_use_a_corrupted_path(tmp_pat
                   "missing": str(tmp_path / "missing.png"), "directory": str(tmp_path)}[failure]
         return subprocess.CompletedProcess(args, 1 if failure == "exit" else 0, output + "\n", "")
 
-    monkeypatch.setattr(inputs.sys, "platform", "linux")
+    monkeypatch.setattr(inputs, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(inputs.subprocess, "run", convert)
     assert inputs.find_images(f"look at {raw}?", tmp_path) == ([], [])
     assert inputs.image_path(raw, tmp_path) is None
@@ -165,7 +168,7 @@ def test_non_windows_rooted_paths_do_not_run_wslpath(tmp_path, monkeypatch, raw)
     def unexpected(*args, **kwargs):
         pytest.fail("ordinary paths must not run a converter")
 
-    monkeypatch.setattr(inputs.sys, "platform", "linux")
+    monkeypatch.setattr(inputs, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(inputs.subprocess, "run", unexpected)
     assert inputs.find_images(raw, tmp_path) == ([], [])
     assert inputs.image_path(raw, tmp_path) is None
@@ -175,23 +178,26 @@ def test_windows_paths_are_not_converted_outside_linux(tmp_path, monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("WSL conversion must only run on Linux")
 
-    monkeypatch.setattr(inputs.sys, "platform", "darwin")
+    monkeypatch.setattr(inputs, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(inputs.subprocess, "run", unexpected)
     assert inputs.find_images(r"C:\Pictures\shot.png", tmp_path) == ([], [])
     assert inputs.image_path(r"C:\Pictures\shot.png", tmp_path) is None
 
 
-@pytest.mark.parametrize("raw", [r"literal\name.png", r"Screen\ Shot.png", r"C:\Pictures\shot.png"])
+@pytest.mark.parametrize("raw", [r"literal\name.png", r"Screen\ Shot.png", r"pics\shot.png" if os.name == "nt"
+                                 else r"C:\Pictures\shot.png"])
 @pytest.mark.parametrize("quote", ["", "'", '"'])
 def test_literal_image_paths_take_priority_over_shell_unescaping(tmp_path, monkeypatch, raw, quote):
     path = tmp_path / raw
+    # A backslash separates directories on Windows but is part of a literal POSIX filename.
+    path.parent.mkdir(exist_ok=True)
     path.write_bytes(PNG)
     (tmp_path / re.sub(r"\\(.)", r"\1", raw)).write_bytes(PNG)
 
     def unexpected(*args, **kwargs):
         pytest.fail("an existing literal filename needs no converter")
 
-    monkeypatch.setattr(inputs.sys, "platform", "linux")
+    monkeypatch.setattr(inputs, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(inputs.subprocess, "run", unexpected)
     spelling = quote + raw + quote
     images, problems = inputs.find_images(f"look at {spelling}?", tmp_path)
@@ -205,9 +211,24 @@ def test_posix_image_paths_still_resolve_in_both_entry_points(tmp_path, monkeypa
     path = tmp_path / "Screen Shot.png"
     path.write_bytes(PNG)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     images, problems = inputs.find_images(f"look at {spelling}?", tmp_path)
     assert [p for p, _ in images] == [path] and problems == []
     assert inputs.image_path(spelling, tmp_path) == path
+
+
+@pytest.mark.skipif(os.name != "nt", reason="native Windows paths")
+@pytest.mark.parametrize("absolute", [True, False])
+def test_escaped_spaces_keep_windows_directory_separators(tmp_path, absolute):
+    path = tmp_path / "my pictures" / "screen shot.png"
+    path.parent.mkdir()
+    path.write_bytes(PNG)
+    raw = str(path if absolute else path.relative_to(tmp_path))
+    escaped = raw.replace(" ", "\\ ")
+    assert inputs.image_path(escaped, tmp_path) == path
+    assert inputs.find_images(f"look at {escaped}", tmp_path) == ([(path, PNG)], [])
+    assert inputs.image_path(f'"{raw}"', tmp_path) == path
+    assert inputs.image_path(f'"{escaped}"', tmp_path) is None
 
 
 @pytest.mark.parametrize("data, limit, reason", [(b"not an image", 100, "not a valid image"), (PNG, 1, "too large")])
