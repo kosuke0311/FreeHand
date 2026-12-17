@@ -157,6 +157,8 @@ window.freehandJapanese = {
     "Branches": "ブランチ",
     "Worktrees": "ワークツリー",
     "Remotes": "リモート",
+    "A content filter this repository configures was not run, so this file may not have changed":
+      "リポジトリのコンテンツフィルターを実行していないため、このファイルに変更がない可能性があります",
     "Stage selected": "選択した項目をステージ",
     "Unstage": "ステージから外す",
     "Discard unstaged…": "未ステージの変更を破棄…",
@@ -1099,6 +1101,12 @@ window.freehandJapanese = {
     "From your service account.": "サービスのアカウントから取得できます。",
   },
   patterns: [
+    [/^(\d+) conversations? working$/, "$1 件の会話を処理中"],
+    [/^(\d+) conversations? finished since you last looked$/, "$1 件の会話が完了（未読）"],
+    [new RegExp("^Use this branch's configured remote\\? Git credentials and hooks are used\\. "
+      + "Pull is fast-forward only; push never force-pushes\\.(?: Push goes to (.+)\\.)?$"),
+      (_, target) => "このブランチのリモートを使いますか？ Git の認証情報とフックを使用します。"
+        + "プルは早送りのみで、強制プッシュは行いません。" + (target ? "プッシュ先は " + target + " です。" : "")],
     [/^Too large · limit (.+)$/, "サイズの上限は $1 です"],
     [/^(?:The files could not be restored: )?Cannot restore files: nested Git repository at ([\s\S]+)\. The .+$/,
       "$1 に入れ子の Git リポジトリがあるため、ファイルを復元できません。チェックポイントにはこのリポジトリのファイルや履歴が含まれていません。ファイルは変更されず"

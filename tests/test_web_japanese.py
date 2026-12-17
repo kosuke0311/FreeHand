@@ -50,6 +50,9 @@ def test_japanese_chrome_leaves_content_untouched(page):
     assert page.eval("document.querySelector('#log .say').textContent.includes('Language')")
     assert page.eval("input.value") == "Appearance"
     assert page.eval("document.querySelector('#hide-side').title.startsWith('サイドバーを隠す')")
+    prompt = ("Use this branch's configured remote? Git credentials and hooks are used. "
+              "Pull is fast-forward only; push never force-pushes. Push goes to origin/main.")
+    assert page.eval(f"freehandTranslate({json.dumps(prompt)})").endswith("プッシュ先は origin/main です。")
     page.eval("void openSettings('defaults')")
     page.wait_for("document.querySelector('#dialog .pane')?.textContent.includes('進捗')")
     page.eval("dialog.close(); view.models = ['alpha']; prefetchModels = async () => {}; pickModelAndEffort()")

@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from freehand.runtime import auth
+from freehand.runtime import auth, pylaunch
 
 # The Windows app requests a shorter grace period and keeps the service alive while its window is open.
 IDLE_S = float(os.environ.get("FREEHAND_WEB_IDLE_S") or 600)
@@ -107,11 +107,12 @@ def ensure(cwd: Path) -> dict[str, Any]:
         pass
     log_fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(log_fd, "ab") as log:
-        prefix = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "freehand"]
+        command = ([sys.executable, "web", "--daemon"] if getattr(sys, "frozen", False)
+                   else pylaunch.module_command("freehand", "web", "--daemon"))
         # Give background commands a hidden console to inherit. DETACHED_PROCESS leaves them without one,
         # so Windows can open a new console window whenever a session starts a command-line helper.
         flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        subprocess.Popen([*prefix, "web", "--daemon"], cwd=str(cwd), stdin=subprocess.DEVNULL,
+        subprocess.Popen(command, cwd=str(cwd), stdin=subprocess.DEVNULL, env=pylaunch.child_env(),
                          stdout=log, stderr=log, start_new_session=os.name != "nt", creationflags=flags)
     end = time.time() + START_TIMEOUT_S
     while time.time() < end:

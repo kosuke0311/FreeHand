@@ -13,7 +13,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from freehand import copilot_bridge, server, session
-from freehand.runtime import copilot, providers
+from freehand.runtime import copilot, providers, pylaunch
 from freehand.runtime.agent import Agent
 from freehand.windows.accounts import AccountSelection
 from fakes import make_session, transcript
@@ -29,19 +29,24 @@ def fake_sdk(monkeypatch):
 @pytest.mark.parametrize("override", [None, "adapter-python"])
 def test_frozen_adapter_launches_the_bundled_entry_or_explicit_python(monkeypatch, override):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("PYTHONPATH", ".")
+    monkeypatch.delenv("FREEHAND_COPILOT_PYTHON", raising=False)
     if override:
         monkeypatch.setenv("FREEHAND_COPILOT_PYTHON", override)
     commands = []
 
     def capture(args, **kwargs):
         commands.append(args)
+        assert "PYTHONPATH" not in kwargs["env"]
+        assert kwargs["env"]["PYTHONUNBUFFERED"] == "1"
         assert kwargs.get("creationflags", 0) == getattr(subprocess, "CREATE_NO_WINDOW", 0)
         raise OSError("test launch")
 
     monkeypatch.setattr(subprocess, "Popen", capture)
     with pytest.raises(copilot.CopilotError, match="Could not start"):
         copilot.Bridge().start()
-    expected = [override, "-u", "-m", "freehand.copilot_bridge"] if override else [sys.executable, "__copilot__"]
+    expected = (pylaunch.module_command("freehand.copilot_bridge", python=override)
+                if override else [sys.executable, "__copilot__"])
     assert commands == [expected]
 
 
@@ -172,6 +177,14 @@ def test_replacing_a_sign_in_releases_the_waiter_and_refuses_late_answers():
         assert not selection.answer(pending["id"], "one")
         with pytest.raises(copilot.CopilotError, match="replaced"):
             selection.ask([{"accountId": "one"}])
+
+
+def test_auto_uses_sdk_limits_even_with_an_old_picker_output_cap(monkeypatch):
+    monkeypatch.setattr(session, "context_window", lambda slug: 32000)
+    config = {"provider": providers.COPILOT, "model_options": {"auto": {"max_output_tokens": 256}}}
+    changes = session.model_changes(config, "auto")
+    assert changes["context_window"] is None
+    assert changes["max_output_tokens"] is None
 
 
 def test_saved_copilot_model_limit_allows_new_and_existing_conversations(monkeypatch, tmp_path):

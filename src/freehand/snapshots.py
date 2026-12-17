@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from freehand import safepath
 from freehand.runtime import filelock
 
 TIMEOUT_S = 30
@@ -498,8 +499,7 @@ class Snapshots:
                 self._remove(path)
             elif isinstance(result, bytes):
                 self._clear_dir(path)
-                (self.workdir / path).parent.mkdir(parents=True, exist_ok=True)
-                (self.workdir / path).write_bytes(result)
+                safepath.write_bytes(self.workdir, self.workdir / path, result)
             else:
                 self._clear_dir(path)
                 by_source.setdefault(source, []).append(path)
@@ -541,40 +541,41 @@ class Snapshots:
         try:
             for _, path in changes:
                 target = self.workdir / path
+                # Every path is checked before anything changes: a link on the way would carry the restore out of
+                # the working folder, so the whole restore is refused rather than done in part.
+                try:
+                    safepath.check_within(self.workdir, target)
+                except safepath.OutsideRoot:
+                    raise SnapshotError(f"Cannot restore files: {path} is reached through a link or lies outside "
+                                        f"{self.workdir}. No files were changed; checkpoints were kept.") from None
                 # Old file paths can now be inside a repository, even when that repository is not selected.
                 for parent in target.parents:
                     if parent == self.workdir or parent in checked:
                         break
                     check(parent)
                     checked.add(parent)
-                if target.is_dir() and not target.is_symlink():
+                if target.is_dir() and not safepath.is_link(target):
                     # Do not follow links: removing a link does not remove the repository it points to.
-                    for directory, _, _ in os.walk(target, onerror=unreadable, followlinks=False):
+                    for directory, dirs, _ in os.walk(target, onerror=unreadable, followlinks=False):
+                        if os.name == "nt":
+                            dirs[:] = [d for d in dirs if not safepath.is_link(Path(directory) / d)]
                         check(Path(directory))
         except OSError as exc:
             raise SnapshotError(f"Cannot check restore paths: {exc}. "
                                 "No files were changed; checkpoints were kept.") from None
 
     def _remove(self, path: str) -> None:
-        import shutil
         target = self.workdir / path
-        try:
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
-        except FileNotFoundError:
-            pass
+        safepath.remove(self.workdir, target)
         parent = target.parent
-        while parent != self.workdir and parent.is_dir() and not any(parent.iterdir()):
+        while parent != self.workdir and not safepath.is_link(parent) and parent.is_dir() and not any(parent.iterdir()):
             parent.rmdir()
             parent = parent.parent
 
     def _clear_dir(self, path: str) -> None:
-        import shutil
         target = self.workdir / path
-        if target.is_dir() and not target.is_symlink():
-            shutil.rmtree(target)
+        if target.is_dir() and not safepath.is_link(target):
+            safepath.remove(self.workdir, target)
 
     def _restore(self, commit: str, changes: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]:
         if changes is None:

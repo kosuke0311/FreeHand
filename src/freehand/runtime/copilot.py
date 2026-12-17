@@ -14,9 +14,10 @@ import time
 from typing import Any, Callable
 
 try:
-    from . import auth
+    from . import auth, pylaunch
 except ImportError:
     import auth
+    import pylaunch
 
 IDLE_SECONDS = 60
 FILE_SIGN_IN = sys.platform != "win32"
@@ -104,7 +105,7 @@ class Bridge:
         self.identity = identity
         if not available():
             raise CopilotError(INSTALL)
-        env = dict(os.environ)
+        env = pylaunch.child_env()
         # A Copilot connection must not silently become BYOK or a private HTTP proxy through ambient settings.
         for key in list(env):
             if key.startswith("COPILOT_PROVIDER") or key in ("GITHUB_COPILOT_API_TOKEN", "COPILOT_API_URL"):
@@ -113,7 +114,8 @@ class Bridge:
         if getattr(sys, "frozen", False) and not python:
             command = [sys.executable, "__copilot__"]
         else:
-            command = [python or sys.executable, "-u", "-m", "freehand.copilot_bridge"]
+            command = pylaunch.module_command("freehand.copilot_bridge", python=python)
+        env["PYTHONUNBUFFERED"] = "1"
         try:
             proc = subprocess.Popen(command,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
