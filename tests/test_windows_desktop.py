@@ -61,6 +61,24 @@ def test_desktop_service_owns_a_hidden_console_for_its_children(tmp_path, monkey
 
 
 @native_windows
+def test_file_mentions_accept_windows_paths_and_match_git_spelling(tmp_path):
+    from test_server import Client
+
+    (tmp_path / "src" / "lib").mkdir(parents=True)
+    (tmp_path / "src" / "lib" / "cart.py").touch()
+    client = Client(tmp_path)
+    try:
+        for use_git in (False, True):
+            if use_git:
+                subprocess.run(["git", "init", "-q", str(tmp_path)], check=True,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+            for query in ("src%5Clib%5Ccart", "src/lib/cart"):
+                assert client.request("/api/files?q=" + query) == (200, {"files": ["src/lib/cart.py"]})
+    finally:
+        client.close()
+
+
+@native_windows
 def test_refreshing_project_git_status_starts_hidden_processes(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
     popen = subprocess.Popen

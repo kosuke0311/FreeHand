@@ -697,6 +697,7 @@ window.freehandJapanese = {
     "Preview a local site": "ローカルサイトをプレビュー",
     "Open a terminal": "ターミナルを開く",
     "Load again": "再読み込み",
+    "Load earlier messages": "以前のメッセージを読み込む",
     "Open in your browser": "ブラウザーで開く",
     "As wide as the panel": "パネルの幅に合わせる",
     "As wide as a phone": "スマートフォンの幅に合わせる",
